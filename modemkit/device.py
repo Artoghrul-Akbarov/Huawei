@@ -1,0 +1,209 @@
+"""Modemi tapır və COM / HiLink modemləri eyni interfeysə gətirir.
+
+Panel və Telegram bot bu modulun `Manager`-indən istifadə edir — hər ikisi
+eyni modemi idarə edir, kod təkrarlanmır.
+"""
+from __future__ import annotations
+import re
+import threading
+import time
+import serial
+import serial.tools.list_ports
+from . import info, messaging
+from .engine import ATModem
+from .hilink import HiLink, HOST
+
+HUAWEI_VID = 0x12D1
+# Konsoldan bağlı əmrlər: IMEI/NV yazan, yükləyici rejiminə salan, kod cəhdi xərcləyən
+BLOCKED = re.compile(r"\^(NVWR|NVWREX|CIMEI|INFORBU|DATALOCK|CARDLOCK|CARDUNLOCK|GODLOAD|SFM|FORMAT)"
+                     r"|\+EGMR|\+CLCK|\+CPIN\s*=|\+CPWD", re.I)
+READ_ONLY = re.compile(r"[\w^+]+\?")   # AT^CARDLOCK? kimi oxuma əmrləri təhlükəsizdir
+
+
+def ports() -> list[dict]:
+    """COM portlar; əmr portu ola biləcək Huawei portları əvvəldə."""
+    out = []
+    for p in serial.tools.list_ports.comports():
+        name = p.description or p.device
+        huawei = p.vid == HUAWEI_VID or "huawei" in name.lower() or name.startswith("FC - ")
+        rank = 0 if huawei and "PC UI" in name else 1 if huawei else 2
+        out.append({"id": p.device, "name": name, "huawei": huawei, "rank": rank})
+    return sorted(out, key=lambda x: x["rank"])
+
+
+class SerialModem:
+    """COM portlu (stick/21.x) modem."""
+    kind = "COM"
+
+    def __init__(self, port: str):
+        self.port = port
+        try:
+            self.m = ATModem(port)
+        except (OSError, ValueError) as e:
+            text = str(e).lower()
+            if any(w in text for w in ("denied", "permission", "access", "engellendi")):
+                raise RuntimeError(f"{port} məşğuldur. Mobile Partner və ya başqa modem proqramını bağlayın.") from e
+            raise RuntimeError(f"{port} açılmadı. Modemi çıxarıb yenidən taxın.") from e
+        try:
+            if not (self.m.ok("AT") or self.m.ok("AT")):
+                raise RuntimeError(f"{port} cavab vermir. 'PC UI' adlı portu seçin.")
+            self.m.send("ATE0")
+            self.m.send("AT^CURC=0")      # öz-özünə gələn ^RSSI və s. bildirişləri söndür
+            self.m.send("AT+COPS=3,0")    # operator adı mətnlə gəlsin
+        except Exception:
+            self.m.close()
+            raise
+
+    def snapshot(self) -> dict:
+        d = info.identify(self.m)
+        return {"mode": f"COM · {self.port}", "kind": self.kind, "model": d["model"] or "-",
+                "imei": d["imei"] or "-", "firmware": d["firmware"] or "-",
+                "hardware": info.hardware(self.m) or "-", **self.status()}
+
+    def status(self) -> dict:
+        s = info.signal(self.m)
+        lk = info.lock_status(self.m)
+        return {"sim": info.sim_status(self.m), "network": info.network_registration(self.m),
+                "operator": info.operator(self.m) or "-",
+                "signal": f"{s['dbm']} dBm ({s['quality']})" if s["dbm"] is not None else s["quality"],
+                "signal_level": info.level(s["dbm"]), "lock": lk["text"],
+                "locked": lk.get("status") in ("1", "3") if lk["supported"] else None,
+                "attempts": lk.get("attempts_left")}
+
+    def read_sms(self): return messaging.read_sms(self.m)
+    def send_sms(self, n, t): messaging.send_sms(self.m, n, t)
+    def ussd(self, c): return messaging.ussd(self.m, c)
+
+    def at(self, cmd: str) -> str:
+        cmd = (cmd or "").strip()
+        if not re.fullmatch(r"[Aa][Tt][\x20-\x7e]{0,200}", cmd):
+            raise ValueError("Əmr AT ilə başlamalı və bir sətir olmalıdır")
+        if BLOCKED.search(cmd) and not READ_ONLY.fullmatch(cmd):
+            raise ValueError("Bu əmr bağlıdır: modemi/SIM-i korlaya və ya kod cəhdini xərcləyə bilər")
+        return self.m.send(cmd, 15) or "(cavab yoxdur)"
+
+    def unlock(self, code: str) -> dict:
+        """Operatordan alınmış kodu BİR dəfə yoxlayır. Kod hesablamır, təkrar cəhd etmir."""
+        if not re.fullmatch(r"\d{8,16}", code or ""):
+            raise ValueError("Kod 8-16 rəqəm olmalıdır")
+        before = info.lock_status(self.m)
+        if not before["supported"]:
+            raise RuntimeError("Kilid vəziyyəti oxunmur, kod göndərilmədi. SIM-in taxılı olduğunu yoxlayın.")
+        if before["status"] == "2":
+            raise RuntimeError("Modem artıq açıqdır, kod lazım deyil")
+        if before["attempts_left"] < 1:
+            raise RuntimeError("Kod cəhdləri bitib, kod göndərilmədi")
+        accepted = self.m.send(f'AT^CARDLOCK="{code}"', 20).endswith("OK")
+        after = info.lock_status(self.m)
+        return {"ok": accepted and after.get("status") == "2", "text": after["text"]}
+
+    def close(self): self.m.close()
+
+
+class HiLinkModem(HiLink):
+    """HiLink (22.x) modem. COM rejiminə keçirə bilir."""
+    kind = "HiLink"
+
+    def snapshot(self) -> dict:
+        s = super().snapshot()
+        return {**s, "kind": self.kind, "network": "-", "signal": s["signal_rssi"],
+                "locked": None, "attempts": None}
+
+    status = snapshot
+
+    def at(self, cmd):
+        raise RuntimeError("AT konsol yalnız COM rejimində işləyir.")
+
+    def unlock(self, code):
+        raise RuntimeError("Kod daxil etmək üçün əvvəl modemi COM rejiminə keçirin.")
+
+    def to_com(self, wait: float = 30) -> str:
+        old = {p["id"] for p in ports() if p["huawei"]}
+        tries = [("/CGI", '<api version="1.0"><header><function>switchMode</function></header>'
+                          "<body><request><switchType>1</switchType></request></body></api>"),
+                 ("/api/device/mode", "<request><mode>1</mode></request>")]
+        for path, body in tries:
+            try:
+                self._session()
+                self._raw(path, '<?xml version="1.0" encoding="UTF-8"?>' + body)
+            except RuntimeError:
+                pass    # bəzi modemlər cavabsız yenidən qoşulur; nəticəni port göstərir
+            end = time.monotonic() + wait
+            while time.monotonic() < end:
+                new = [p for p in ports() if p["huawei"] and p["id"] not in old]
+                if new:
+                    return new[0]["id"]
+                time.sleep(1)
+        raise RuntimeError("COM port görünmədi. Huawei driver çatmır və ya Windows onu bloklayır.")
+
+
+def open_modem(target: str = "auto", host: str = HOST):
+    if target == "hilink":
+        m = HiLinkModem(host)
+        return m, m.snapshot()
+    if target not in ("auto", "", None):
+        if target not in {p["id"] for p in ports()}:
+            raise RuntimeError(f"{target} artıq yoxdur. Siyahını yeniləyin.")
+        m = SerialModem(target)
+        return m, m.snapshot()
+    errors = []
+    for p in ports():
+        if not p["huawei"]:
+            continue
+        try:
+            m = SerialModem(p["id"])
+            return m, m.snapshot()
+        except RuntimeError as e:
+            errors.append(str(e))
+    try:
+        m = HiLinkModem(host, timeout=3)
+        return m, m.snapshot()
+    except RuntimeError:
+        raise RuntimeError(errors[0] if errors else
+                           "Modem tapılmadı. Modemi taxın, 20-30 saniyə gözləyib yenidən yoxlayın.") from None
+
+
+class Manager:
+    """Bir aktiv modem. Panel və bot bunu paylaşır. Eyni anda bir əməliyyat."""
+    def __init__(self):
+        self.modem = None
+        self.lock = threading.Lock()
+
+    def _drop(self):
+        if self.modem:
+            try:
+                self.modem.close()
+            except Exception:
+                pass
+        self.modem = None
+
+    def run(self, fn, need=True):
+        if not self.lock.acquire(timeout=20):
+            raise RuntimeError("Modem məşğuldur, əvvəlki əməliyyat bitsin")
+        try:
+            if need and not self.modem:
+                raise RuntimeError("Əvvəlcə modemə qoşulun")
+            return fn(self.modem)
+        except (OSError, TypeError) as e:   # pyserial: modem çıxarıldı
+            self._drop()
+            raise RuntimeError("Modemlə əlaqə kəsildi. Modemi yoxlayıb yenidən qoşulun.") from e
+        finally:
+            self.lock.release()
+
+    def connect(self, target="auto", host=HOST):
+        def work(_):
+            self._drop()
+            self.modem, snap = open_modem(target, host)
+            return snap
+        return self.run(work, need=False)
+
+    def to_com(self):
+        def work(m):
+            if not isinstance(m, HiLinkModem):
+                raise RuntimeError("Modem onsuz da COM rejimindədir")
+            m.to_com()
+            self._drop()
+            time.sleep(2)
+            self.modem, snap = open_modem("auto")
+            return snap
+        return self.run(work)

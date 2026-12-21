@@ -1,0 +1,66 @@
+"""AT əmr mühərriki: porta qoşul, əmr göndər, cavabı oxu."""
+from __future__ import annotations
+import re
+import threading
+import time
+import serial
+import serial.tools.list_ports
+
+# Son cavabdan sonra ^RSSI kimi kənar bildirişlər gələ bilər; onlar cavaba aid deyil
+FINAL = re.compile(r"(?:^|\n)(OK|ERROR|\+CM[ES] ERROR:[^\n]*|COMMAND NOT SUPPORT)(?:\n+\^[^\n]*)*\s*$")
+
+
+def list_ports() -> list[tuple[str, str]]:
+    return [(p.device, p.description) for p in serial.tools.list_ports.comports()]
+
+
+class ATModem:
+    def __init__(self, port: str, baudrate: int = 115200):
+        self.ser = serial.Serial(port, baudrate, timeout=0.1, write_timeout=3)
+        self.lock = threading.RLock()
+
+    def read_until(self, pattern: re.Pattern, timeout: float) -> str:
+        """Nümunə (məs. OK/ERROR) görünənə və ya vaxt bitənə qədər oxu."""
+        buf = b""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            buf += self.ser.read(self.ser.in_waiting or 1)
+            text = buf.decode(errors="replace").replace("\r", "\n")
+            if pattern.search(text):
+                break
+        return buf.decode(errors="replace").replace("\r", "\n").strip()
+
+    def send(self, cmd: str, timeout: float = 3.0) -> str:
+        with self.lock:
+            self.ser.reset_input_buffer()
+            self.ser.write((cmd + "\r").encode())
+            text = self.read_until(FINAL, timeout)
+            end = FINAL.search(text)
+            return text[:end.end(1)].strip() if end else text
+
+    def ok(self, cmd: str) -> bool:
+        return self.send(cmd).endswith("OK")
+
+    def value(self, cmd: str) -> str:
+        """Faydalı mətn; xəta olarsa boş sətir. Kənar bildirişlər (^RSSI və s.) atılır."""
+        raw = self.send(cmd)
+        if not raw.endswith("OK"):
+            return ""
+        name = re.match(r"AT([+^]\w+)", cmd)
+        out = []
+        for line in (l.strip() for l in raw.splitlines()):
+            if not line or line in ("OK", cmd):
+                continue
+            if line.startswith("^") and not (name and line.startswith(name.group(1))):
+                continue
+            out.append(line)
+        return "\n".join(out)
+
+    def close(self) -> None:
+        self.ser.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()

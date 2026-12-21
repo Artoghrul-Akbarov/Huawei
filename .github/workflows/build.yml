@@ -1,0 +1,33 @@
+name: build-exe
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: pip install -r requirements.txt pyinstaller pytest
+      - name: Test
+        run: python -m pytest -q
+      - name: Build exe
+        run: pyinstaller --onefile --name HuaweiModem run_panel.py
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\HuaweiModem.exe -ArgumentList '--selftest' -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'exe acilmadi' }
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: HuaweiModem v0.1.${{ github.run_number }}
+          files: dist/HuaweiModem.exe
