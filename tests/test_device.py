@@ -224,3 +224,24 @@ def test_delete_sms_hilink():
     h.post = lambda p, b: calls.append((p, b)) or box.clear()
     assert h.delete_sms(list(box)) == {"failed": 0, "messages": []}
     assert calls == [("/api/sms/delete-sms", "<Index>40001</Index>")]
+
+
+def test_window(patched, monkeypatch):
+    import sys
+    from modemkit import window
+    log, web = [], types.ModuleType("webview")
+    web.create_window = lambda title, url, **k: log.append(urllib.request.urlopen(url).status)
+    web.start = lambda **k: log.append(k["gui"])
+    monkeypatch.setitem(sys.modules, "webview", web)
+    monkeypatch.setattr(window.BOT, "load", lambda: None)
+    monkeypatch.setattr(window, "message", log.append)
+    monkeypatch.setattr(window.webbrowser, "open", lambda u: log.append("brauzer"))
+    monkeypatch.setattr(window, "has_webview2", lambda: True)
+    assert window.run(0) == 0 and log == [200, "edgechromium"]
+    log.clear()
+    monkeypatch.setattr(window, "has_webview2", lambda: False)
+    assert window.run(0) == 0 and log[0] == "brauzer" and "WebView2" in log[1]
+    log.clear()
+    monkeypatch.setattr(window, "focus_existing", lambda: False)
+    monkeypatch.setattr(window, "make_server", lambda p: (_ for _ in ()).throw(OSError()))
+    assert window.run(1) == 1 and "köhnə" in log[0]

@@ -1,7 +1,8 @@
-"""Exe giriş nöqtəsi: modem panelini açır (brauzerdə)."""
+"""Exe giriş nöqtəsi: modem panelini öz pəncərəsində açır."""
 import sys
 import urllib.request
-from modemkit.server import make_server, serve
+from modemkit.server import make_server
+from modemkit.window import run, windowtest
 
 
 def selftest() -> int:
@@ -18,4 +19,4 @@ def selftest() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(selftest() if "--selftest" in sys.argv else (serve() or 0))
+    sys.exit(selftest() if "--selftest" in sys.argv else windowtest() if "--windowtest" in sys.argv else run())

@@ -18,13 +18,16 @@ jobs:
       - name: Test
         run: python -m pytest -q
       - name: Build exe
-        run: pyinstaller --onefile --name HuaweiModem run_panel.py
+        run: pyinstaller --onefile --windowed --name HuaweiModem run_panel.py
       - name: Smoke test
         shell: pwsh
         run: |
-          $p = Start-Process dist\HuaweiModem.exe -ArgumentList '--selftest' -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'exe acilmadi' }
-          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+          foreach ($t in '--selftest', '--windowtest') {
+            $p = Start-Process dist\HuaweiModem.exe -ArgumentList $t -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "$t bitmedi" }
+            if ($p.ExitCode -ne 0) { throw "$t exit code $($p.ExitCode)" }
+          }
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
