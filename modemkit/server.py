@@ -86,9 +86,28 @@ button{border-radius:12px}
 #dialnum{color:#fff}
 .msg{border-radius:14px;background:#13203a;border-color:#1c2c4d}
 input,select,textarea{border-radius:10px;border-color:#28395c}
+/* sabit telefon ekranı: yalnız orta hissə sürüşür */
+html,body{height:100%;overflow:hidden}
+.phone{height:100vh}
+main{overflow-y:auto;min-height:0;padding-bottom:16px}
+.topbar{align-items:baseline}
+.topbar #screentitle{font-size:19px;font-weight:600;color:#fff}
+.topbar #mode{margin-left:auto;font-size:11px;color:#8aa0c0;font-weight:400}
+.topbar #status{font-size:11px;color:#6b7fa0;margin-left:8px}
+/* SMS söhbət balonları */
+.bubble{background:#17263f;border-radius:4px 16px 16px 16px;padding:10px 13px;margin:10px 0;max-width:88%}
+.bubble .who{font-size:12px;color:#6ea0ff;font-weight:600;margin-bottom:3px}
+.bubble .txt{font-size:14px;white-space:pre-wrap;word-break:break-word;color:#eaf1fb}
+.bubble .foot{font-size:11px;color:#8aa0c0;margin-top:6px;display:flex;justify-content:space-between;align-items:center}
+.bubble .foot .del{padding:2px 8px;font-size:11px;margin:0}
+/* kontakt siyahısı — avatarlı */
+.contact{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid #16223c}
+.avatar{width:42px;height:42px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:600}
+.cinfo{flex:1;min-width:0}.cname{font-size:15px;color:#fff}.cnum{font-size:12px;color:#8aa0c0}
+.compose{position:sticky;bottom:0;background:#0e1522;padding:8px 0 4px;margin-top:6px}
 </style></head><body>
 <div class="phone">
-<div class="topbar"><b id="mode">qoşulmayıb</b><span id="status">modem axtarılır...</span><select id="port" onchange="connect()"></select></div>
+<div class="topbar"><b id="screentitle">Zəng</b><span id="mode"></span><span id="status">modem axtarılır...</span></div>
 <main>
 <div class="card" id="callbar"><span id="callnum"></span><button class="del" onclick="rejectCall()">Rədd et</button></div>
 
@@ -111,7 +130,7 @@ input,select,textarea{border-radius:10px;border-color:#28395c}
 <div class="panel"><h2 class="sec">SMS
 <button class="del" id="delall" style="display:none" onclick="delSms()">Hamısını sil</button></h2>
 <div id="sms" class="hint">Modem qoşulanda mesajlar burada görünəcək.</div>
-<div class="send"><input id="num" placeholder="+994501234567" size="16">
+<div class="send compose"><input id="num" placeholder="Nömrə" size="12">
 <input id="txt" class="t" placeholder="Mesaj"><button onclick="sendSms()">Göndər</button></div>
 <div id="smsmsg" class="hint"></div></div>
 
@@ -152,9 +171,7 @@ input,select,textarea{border-radius:10px;border-color:#28395c}
 <button class="callbtn hang" id="hangbtn" style="display:none" onclick="hangupCall()" title="Bitir">&#9742;</button></div>
 <div class="hint" id="callhint" style="text-align:center;margin-top:10px">Nömrə yığıb yaşıl düyməyə basın. *100# kimi kodlar da işləyir (USSD).</div>
 <div class="hint" id="audiorow" style="text-align:center;margin-top:4px">Səs portu: <select id="voiceport" onchange="setVoicePort()" style="font-size:12px;padding:3px 6px"><option value="">avtomatik</option></select> <span id="audiost"></span></div>
-<h2 class="sec" style="margin-top:18px">Hadisələr</h2>
-<div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri).</div>
-<div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div></div>
+<div id="events" style="display:none"></div></div>
 
 <div class="panel"><h2 class="sec">SIM menyusu <button class="sec" onclick="stkClose()">Söndür</button></h2>
 <div class="hint">Sınaq funksiyasıdır. Bəzi bəndlər ödənişli xidmət qoşa bilər. PIN sorğusu görünür, amma PIN göndərmək hələ bağlıdır.</div>
@@ -174,6 +191,8 @@ input,select,textarea{border-radius:10px;border-color:#28395c}
 <pre id="botout">—</pre></div>
 
 <div class="panel"><h2 class="sec">Ayarlar</h2>
+<div class="card" style="margin-bottom:12px"><label>Modem portu <select id="port" onchange="connect()" style="margin-left:8px"></select></label>
+<div class="hint" style="margin-top:6px">Adətən avtomatik tapılır. Problem olsa, portu əllə seçin.</div></div>
 <div class="card"><label><input type="checkbox" id="autostart" onchange="setAuto()"> Windows başlayanda proqram da açılsın</label>
 <div class="hint" style="margin-top:8px">Seçsəniz, proqram Windows ilə birlikdə saatın yanında gizli açılır. Seçməsəniz, yalnız özünüz açanda işləyir.</div></div>
 <div class="hint" style="margin-top:12px">X basanda proqram bağlanmır, saatın yanında işləyir. Tam bağlamaq üçün həmin ikona sağ klik edib "Çıxış" seçin.</div>
@@ -197,9 +216,10 @@ input,select,textarea{border-radius:10px;border-color:#28395c}
 const $=id=>document.getElementById(id);
 let cur=6;
 function st(t,e){$("status").textContent=t;$("status").className=e?"err":"";}
+const TITLES={0:"Cihaz",1:"Mesajlar",2:"USSD / Balans",3:"İnternet",4:"Şəbəkə",5:"Kontaktlar",6:"Zəng",7:"SIM menyusu",8:"AT konsol",9:"Telegram",10:"Ayarlar"};
 function tab(i,b){document.querySelectorAll('.bottomnav button,#moremenu button').forEach(x=>x.classList.remove('on'));
  cur=i;enter();if(b&&b.closest('.bottomnav'))b.classList.add('on');document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('on',j===i));
- $("moremenu").classList.remove('open');window.scrollTo(0,0);}
+ $("screentitle").textContent=TITLES[i]||"";$("moremenu").classList.remove('open');const m=document.querySelector('main');if(m)m.scrollTop=0;}
 function toggleMore(){$("moremenu").classList.toggle('open');}
 function key(d){const e=$("dialnum");e.value+=d;}
 function backsp(){const e=$("dialnum");e.value=e.value.slice(0,-1);}
@@ -237,7 +257,7 @@ async function delSms(i){if(smsBusy||!smsList)return;const l=i===undefined?smsLi
  document.querySelectorAll(".del").forEach(x=>x.disabled=false);smsBusy=false;}
 function showSms(l){const b=$("sms");if(l&&smsList&&JSON.stringify(l)===JSON.stringify(smsList))return;smsList=l;l=l||[];const D=$("delall");D.disabled=false;D.style.display=l.length?"inline-block":"none";
  if(!l.length){b.className="hint";b.textContent="SMS yoxdur";return;}b.className="";
- b.innerHTML=l.map((s,i)=>`<div class="msg"><div class="meta"><span>${esc(s.sender)}</span><span>${esc(s.time)}<button class="del" onclick="delSms(${i})">Sil</button></span></div>${esc(s.text)}</div>`).join("");}
+ b.innerHTML=l.map((s,i)=>`<div class="bubble"><div class="who">${esc(s.sender)}</div><div class="txt">${esc(s.text)}</div><div class="foot"><span>${esc(s.time)}</span><button class="del" onclick="delSms(${i})">Sil</button></div></div>`).join("");}
 async function sendSms(){const m=$("smsmsg");m.className="hint";m.textContent="göndərilir...";
  try{await post("/api/sms/send",{number:$("num").value.trim(),text:$("txt").value});m.textContent="göndərildi";$("txt").value="";}catch(e){m.className="err";m.textContent=e.message;}}
 async function ussd(){const o=$("ussdout");o.textContent="Sorğu göndərildi, cavab gözlənilir. Cavab SMS ilə gəlirsə, 1 dəqiqəyə qədər çəkə bilər...";try{o.textContent=await post("/api/ussd",{code:$("code").value.trim()});}catch(e){o.textContent=e.message;}}
@@ -265,8 +285,10 @@ async function loadRadio(){try{showRadio(await get("/api/radio"));radioOk=true;}
 async function setMode(x){const d=await act("radiomsg","rejim dəyişir...",()=>post("/api/radio/mode",{mode:x}),"Dəyişdi. Şəbəkəyə yenidən qoşulmaq 10-30 saniyə çəkə bilər.");if(d)showRadio(d);}
 async function clearTraffic(){if(!confirm("Trafik sayğacı sıfırlansın?"))return;const d=await act("radiomsg","...",()=>post("/api/traffic/clear"),"sıfırlandı");if(d)showRadio(d);}
 let book=[];
+function initials(n){n=(n||"").trim();if(!n)return"#";const p=n.split(/\s+/);return((p[0][0]||"")+(p[1]?p[1][0]:"")).toUpperCase();}
+function avcolor(s){let h=0;for(const c of(s||"x"))h=(h*31+c.charCodeAt(0))%360;return`hsl(${h},42%,45%)`;}
 function showContacts(l){if(!l)return;book=l;const c=$("contacts");c.className=l.length?"":"hint";
- c.innerHTML=l.length?l.map((x,i)=>`<div class="msg"><div class="meta" style="margin:0"><span><b>${esc(x.name)||"—"}</b> · ${esc(x.number)}</span><button class="del" onclick="delContact(${i})">Sil</button></div></div>`).join(""):"SIM-də kontakt yoxdur";}
+ c.innerHTML=l.length?l.map((x,i)=>`<div class="contact"><div class="avatar" style="background:${avcolor(x.name||x.number)}">${esc(initials(x.name||x.number))}</div><div class="cinfo"><div class="cname">${esc(x.name)||"—"}</div><div class="cnum">${esc(x.number)}</div></div><button class="del" onclick="delContact(${i})">Sil</button></div>`).join(""):"SIM-də kontakt yoxdur";}
 async function loadContacts(){showContacts(await act("contactmsg",book.length?"":"oxunur...",()=>get("/api/contacts")));}
 async function addContact(){const l=await act("contactmsg","yazılır...",()=>post("/api/contacts/add",{name:$("cname").value,number:$("cnum").value}),"əlavə olundu");if(l){showContacts(l);$("cname").value=$("cnum").value="";}}
 async function delContact(i){if(!confirm(`${book[i].name} SIM-dən silinsin?`))return;showContacts(await act("contactmsg","silinir...",()=>post("/api/contacts/delete",{item:book[i]}),"silindi"));}
