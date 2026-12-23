@@ -169,6 +169,15 @@ class HiLinkModem(HiLink):
         raise RuntimeError("COM port görünmədi. Huawei driver çatmır və ya Windows onu bloklayır.")
 
 
+def _open_serial(port: str):
+    m = SerialModem(port)
+    try:
+        return m, m.snapshot()
+    except Exception:
+        m.close()          # açıq qalsa, növbəti cəhddə port "məşğul" görünər
+        raise
+
+
 def open_modem(target: str = "auto", host: str = HOST):
     if target == "hilink":
         m = HiLinkModem(host)
@@ -176,17 +185,17 @@ def open_modem(target: str = "auto", host: str = HOST):
     if target not in ("auto", "", None):
         if target not in {p["id"] for p in ports()}:
             raise RuntimeError(f"{target} artıq yoxdur. Siyahını yeniləyin.")
-        m = SerialModem(target)
-        return m, m.snapshot()
+        return _open_serial(target)
     errors = []
     for p in ports():
         if not p["huawei"]:
             continue
         try:
-            m = SerialModem(p["id"])
-            return m, m.snapshot()
+            return _open_serial(p["id"])
         except RuntimeError as e:
             errors.append(str(e))
+        except OSError:
+            errors.append(f"{p['id']} hələ hazır deyil")
     try:
         m = HiLinkModem(host, timeout=3)
         return m, m.snapshot()
@@ -200,9 +209,62 @@ class Manager:
     def __init__(self):
         self.modem = None
         self.lock = threading.Lock()
+        self.seq, self.snap, self.note = 0, None, ""    # panel dəyişikliyi seq ilə bilir
+        self._missing = self._tick = 0
+        self._watching = False
+
+    def _set(self, opened) -> dict:
+        self.modem, self.snap = opened
+        self.seq, self.note, self._missing = self.seq + 1, "", 0
+        return self.snap
+
+    def link(self) -> dict:
+        return {"connected": bool(self.modem), "seq": self.seq, "snapshot": self.snap, "note": self.note}
+
+    def tick(self) -> None:
+        """Modem yoxdursa tapıb qoşulur, çıxarılıbsa bağlantını buraxır."""
+        if self.lock.locked():
+            return                      # istifadəçinin əməliyyatı gedir
+        all_ports = ports()
+        found = [p["id"] for p in all_ports if p["huawei"]]
+        m = self.modem
+        if isinstance(m, SerialModem):
+            self._missing = 0 if any(p["id"] == m.port for p in all_ports) else self._missing + 1
+            if self._missing >= 2:
+                self.run(lambda cur: self._drop() if cur is m else None, need=False)
+            return
+        if m:
+            return
+        self._tick += 1
+        if not found and self._tick % 5 != 1:      # HiLink ünvanı nadir yoxlanır
+            self.note = ""
+            return
+
+        def work(cur):
+            if not cur:
+                self._set(open_modem("auto"))
+        try:
+            self.run(work, need=False)
+        except RuntimeError as e:
+            self.note = str(e) if found else ""
+
+    def watch(self, every: float = 3) -> None:
+        if self._watching:
+            return
+        self._watching = True
+
+        def loop():
+            while True:
+                try:
+                    self.tick()
+                except Exception as e:      # axtarış heç vaxt dayanmamalıdır
+                    self.note = str(e)
+                time.sleep(every)
+        threading.Thread(target=loop, daemon=True).start()
 
     def _drop(self):
         if self.modem:
+            self.seq, self.snap = self.seq + 1, None
             try:
                 self.modem.close()
             except Exception:
@@ -225,8 +287,7 @@ class Manager:
     def connect(self, target="auto", host=HOST):
         def work(_):
             self._drop()
-            self.modem, snap = open_modem(target, host)
-            return snap
+            return self._set(open_modem(target, host))
         return self.run(work, need=False)
 
     def to_com(self):
@@ -236,6 +297,5 @@ class Manager:
             m.to_com()
             self._drop()
             time.sleep(2)
-            self.modem, snap = open_modem("auto")
-            return snap
+            return self._set(open_modem("auto"))
         return self.run(work)

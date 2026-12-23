@@ -16,7 +16,7 @@ from .telegram import Service
 
 MGR = Manager()   # bütün proqram üçün bir modem
 BOT = Service(MGR)
-READS = {"/api/ports", "/api/status", "/api/sms", "/api/net", "/api/bot"}   # qalan hər şey yalnız POST
+READS = {"/api/ports", "/api/link", "/api/status", "/api/sms", "/api/net", "/api/bot"}   # qalan hər şey yalnız POST
 
 PAGE = """<!doctype html><html lang="az"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Modem Paneli</title><style>
@@ -47,7 +47,7 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 </style></head><body>
 <header><h1>MODEM PANELİ</h1><span class="badge" id="mode">qoşulmayıb</span>
 <div class="bar"><select id="port"></select><button class="sec" onclick="refreshPorts()">Portlar</button>
-<button onclick="connect()">Qoşul</button><span id="status">hazır</span></div></header>
+<button onclick="connect()">Qoşul</button><span id="status">modem axtarılır...</span></div></header>
 <main>
 <div class="tabs">
 <button class="on" onclick="tab(0,this)">Cihaz</button><button onclick="tab(1,this)">SMS</button>
@@ -72,7 +72,7 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 
 <div class="panel"><h2 class="sec">SMS <button class="sec" onclick="loadSms()">Yenilə</button>
 <button class="del" id="delall" style="display:none" onclick="delSms()">Hamısını sil</button></h2>
-<div id="sms" class="hint">Qoşulub "Yenilə" basın.</div>
+<div id="sms" class="hint">Modem qoşulanda mesajlar burada görünəcək.</div>
 <div class="send"><input id="num" placeholder="+994501234567" size="16">
 <input id="txt" class="t" placeholder="Mesaj"><button onclick="sendSms()">Göndər</button></div>
 <div id="smsmsg" class="hint"></div></div>
@@ -117,8 +117,8 @@ function botShow(d){$("botout").textContent="Vəziyyət: "+d.state;}
 async function loadBot(){try{botShow(await get("/api/bot"));}catch(e){$("botout").textContent=e.message;}}
 async function botOn(){try{botShow(await post("/api/bot/start",{token:$("bottok").value,allowed:$("botid").value}));$("bottok").value="";setTimeout(loadBot,3000);}catch(e){$("botout").textContent=e.message;}}
 async function botOff(){try{botShow(await post("/api/bot/remove"));}catch(e){$("botout").textContent=e.message;}}
-async function refreshPorts(){try{const p=await get("/api/ports");const s=$("port");s.innerHTML='<option value="auto">Avtomatik tap</option>'+
- p.map(x=>`<option value="${x.id}">${esc(x.id)} — ${esc(x.name)}</option>`).join("")+'<option value="hilink">HiLink (192.168.8.1)</option>';}catch(e){st(e.message,1);}}
+async function refreshPorts(){try{const p=await get("/api/ports");const s=$("port"),v=s.value;s.innerHTML='<option value="auto">Avtomatik tap</option>'+
+ p.map(x=>`<option value="${x.id}">${esc(x.id)} — ${esc(x.name)}</option>`).join("")+'<option value="hilink">HiLink (192.168.8.1)</option>';if([...s.options].some(o=>o.value===v))s.value=v;}catch(e){st(e.message,1);}}
 async function connect(){st("qoşulur...");try{show(await post("/api/connect",{target:$("port").value}));st("qoşuldu");}catch(e){st(e.message,1);}}
 async function load(){st("yenilənir...");try{show(await get("/api/status"));st("hazır");}catch(e){st(e.message,1);}}
 async function unlock(){const c=prompt("Operatordan aldığın unlock kodu (hər səhv kod bir cəhd aparır):");if(!c)return;
@@ -144,7 +144,17 @@ async function loadNet(){try{const d=await get("/api/net");$("conns").innerHTML=
 async function netConnect(){try{$("netout").textContent=await post("/api/net/connect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function netDisc(){try{$("netout").textContent=await post("/api/net/disconnect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function atrun(){const o=$("atout");o.textContent="...";try{o.textContent=await post("/api/at",{cmd:$("at").value});}catch(e){o.textContent=e.message;}}
-refreshPorts();
+let seq=-1,linked=false,quiet=false;
+const EMPTY={mode:"qoşulmayıb",model:"—",imei:"—",firmware:"—",hardware:"—",sim:"—",operator:"—",network:"—",signal:"—",lock:"—"};
+async function poll(){try{const d=await get("/api/link");
+ if(d.seq!==seq){const first=seq<0;seq=d.seq;linked=d.connected;refreshPorts();
+  if(linked){show(d.snapshot);st("qoşuldu");loadSms();setTimeout(quietLoad,8000);}
+  else if(!first){show(EMPTY);showSms([]);}}
+ if(!linked)st(d.note||"modem axtarılır...",d.note);}catch(e){st("proqramla əlaqə yoxdur",1);}
+ setTimeout(poll,2000);}
+async function quietLoad(){if(!linked||quiet)return;quiet=true;const s=seq;try{const d=await get("/api/status");if(s===seq)show(d);}catch(e){}quiet=false;}
+setInterval(()=>{if(document.querySelector(".panel").classList.contains("on"))quietLoad();},20000);
+refreshPorts();poll();
 </script></body></html>"""
 
 
@@ -172,6 +182,8 @@ class Handler(BaseHTTPRequestHandler):
     def _route(self, path, body):
         if path == "/api/ports":
             return ports()
+        if path == "/api/link":
+            return MGR.link()
         if path == "/api/connect":
             return MGR.connect(body.get("target", "auto"))
         if path == "/api/to-com":
@@ -257,6 +269,7 @@ def serve(port: int = 8700, open_browser: bool = True) -> None:
         print("Proqram artıq açıqdır, panel brauzerdə göstərilir.")
         webbrowser.open(url)
         return
+    MGR.watch()
     BOT.load()
     print(f"Modem paneli: {url}  (bağlamaq üçün bu pəncərəni qapadın)")
     if open_browser:

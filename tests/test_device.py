@@ -234,6 +234,7 @@ def test_window(patched, monkeypatch):
     web.start = lambda **k: log.append(k["gui"])
     monkeypatch.setitem(sys.modules, "webview", web)
     monkeypatch.setattr(window.BOT, "load", lambda: None)
+    monkeypatch.setattr(window.MGR, "watch", lambda: None)
     monkeypatch.setattr(window, "message", log.append)
     monkeypatch.setattr(window.webbrowser, "open", lambda u: log.append("brauzer"))
     monkeypatch.setattr(window, "has_webview2", lambda: True)
@@ -245,3 +246,41 @@ def test_window(patched, monkeypatch):
     monkeypatch.setattr(window, "focus_existing", lambda: False)
     monkeypatch.setattr(window, "make_server", lambda p: (_ for _ in ()).throw(OSError()))
     assert window.run(1) == 1 and "köhnə" in log[0]
+
+
+def test_auto_connect(patched, monkeypatch):
+    plugged, mgr = [], device.Manager()
+    monkeypatch.setattr(device.serial.tools.list_ports, "comports", lambda: list(plugged))
+    def no_hilink(*a, **k): raise RuntimeError("yox")
+    monkeypatch.setattr(device, "HiLinkModem", type("H", (), {"__init__": no_hilink}))
+    mgr.tick()
+    assert mgr.link() == {"connected": False, "seq": 0, "snapshot": None, "note": ""}
+    plugged += fake_ports()
+    mgr.tick()                                         # modem taxıldı -> özü qoşulur
+    assert mgr.link()["connected"] and mgr.link()["snapshot"]["model"] == "E3531"
+    first = mgr.modem
+    mgr.tick()
+    assert mgr.modem is first and mgr.seq == 1         # qoşuludursa toxunmur
+    plugged.clear()
+    mgr.tick(); assert mgr.modem is first              # bir anlıq itmə sayılmır
+    mgr.tick(); assert not mgr.link()["connected"] and mgr.seq == 2
+    plugged += fake_ports()
+    mgr.tick(); assert mgr.link()["connected"] and mgr.seq == 3
+    # port başqa proqramdadırsa, səbəb göstərilir və axtarış davam edir
+    mgr._drop()
+    def busy(*a, **k): raise OSError("Access is denied")
+    monkeypatch.setattr(engine.serial, "Serial", busy)
+    mgr.tick(); assert "məşğuldur" in mgr.link()["note"]
+    monkeypatch.setattr(engine.serial, "Serial", Fake)
+    mgr.tick(); assert mgr.link()["connected"] and mgr.link()["note"] == ""
+
+
+def test_failed_open_closes_port(patched, monkeypatch):
+    closed = []
+    class Bad(Fake):
+        def close(self): closed.append(1)
+    monkeypatch.setattr(engine.serial, "Serial", Bad)
+    monkeypatch.setattr(device.SerialModem, "snapshot", lambda s: (_ for _ in ()).throw(OSError("yox")))
+    with pytest.raises(OSError):
+        device._open_serial("COM18")
+    assert closed

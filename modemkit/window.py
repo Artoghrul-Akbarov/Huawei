@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 import threading
 import webbrowser
-from .server import BOT, make_server
+from .server import BOT, MGR, make_server
 
 TITLE = "Modem Paneli"
 WEBVIEW2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -60,6 +60,7 @@ def run(port: int = 8700) -> int:
         if not focus_existing():
             message("Proqramın köhnə nüsxəsi hələ açıqdır. Onu bağlayıb yenidən açın.")
         return 1
+    MGR.watch()
     BOT.load()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
