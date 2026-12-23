@@ -22,7 +22,9 @@ HELP = ("Modem botu:\n"
         "/sebeke — dəqiq siqnal, şəbəkə, trafik\n"
         "/rejim auto | 2g | 3g — şəbəkə rejimi\n"
         "/kontaktlar — SIM kontaktları\n"
-        "/redd — gələn zəngi rədd et\n"
+        "/zeng NÖMRƏ — zəng et\n"
+        "/cavab — gələn zəngə cavab ver\n"
+        "/redd — zəngi bitir\n"
         "/at ƏMR — AT əmri (təhlükəsiz)")
 
 
@@ -128,6 +130,11 @@ class Bot:
             return "Rejim: " + self.mgr.run(lambda m: extras.set_mode(m, arg.lower()))["mode_text"]
         if cmd == "/kontaktlar":
             return "\n".join(f"{c['name']}: {c['number']}" for c in self.mgr.run(extras.contacts)) or "SIM-də kontakt yoxdur"
+        if cmd == "/zeng":
+            s = self.mgr.run(lambda m: extras.dial(m, arg))
+            return f"Zəng edilir: {s['number'] or arg} ({s['state']})"
+        if cmd == "/cavab":
+            return "Cavab verildi: " + self.mgr.run(extras.answer_call)["state"]
         if cmd == "/redd":
             return self.mgr.run(extras.reject)
         if cmd == "/at":

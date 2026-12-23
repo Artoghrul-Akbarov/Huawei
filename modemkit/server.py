@@ -20,7 +20,7 @@ BOT = Service(MGR)
 SHOW = None       # pəncərəni göstərən funksiya (window.py verir)
 MON = Monitor(MGR, BOT.notify, CONFIG.parent / "seen.json")
 READS = {"/api/ports", "/api/link", "/api/status", "/api/sms", "/api/net", "/api/bot",
-         "/api/radio", "/api/contacts", "/api/forward", "/api/settings"}   # qalan hər şey yalnız POST
+         "/api/radio", "/api/contacts", "/api/forward", "/api/settings", "/api/call"}   # qalan hər şey yalnız POST
 
 PAGE = """<!doctype html><html lang="az"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Modem Paneli</title><style>
@@ -108,8 +108,14 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="send"><input id="cname" class="t" maxlength="20" placeholder="Ad"><input id="cnum" placeholder="+994501234567" size="16">
 <button onclick="addContact()">Əlavə et</button></div><div id="contactmsg" class="hint"></div></div>
 
-<div class="panel"><h2 class="sec">Hadisələr</h2>
-<div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri). Zəng edən nömrə görünür, danışmaq mümkün deyil.</div>
+<div class="panel"><h2 class="sec">Zənglər</h2>
+<div class="card"><div id="callstate" class="hint">Zəng yoxdur</div>
+<div class="send"><input id="dialnum" placeholder="+994501234567" size="18"><button id="dialbtn" onclick="doCall()">Zəng et</button>
+<button class="sec" id="answerbtn" style="display:none" onclick="answerCall()">Cavab ver</button>
+<button class="del" id="hangbtn" style="display:none" onclick="hangupCall()">Bitir</button></div>
+<div class="hint" id="callhint" style="margin-top:8px">Zəng etmək üçün SIM-də kontur olmalıdır. Qarşı telefon zəng çalırsa, zəng işləyir. Səsin (danışmağın) PC-dən getdiyini ayrıca yoxlayacağıq.</div></div>
+<h2 class="sec" style="margin-top:18px">Hadisələr</h2>
+<div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri).</div>
 <div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div>
 <h2 class="sec" style="margin-top:18px">Zəng yönləndirmə</h2>
 <div id="forward" class="hint">Bu nömrəyə gələn zənglər başqa nömrəyə keçirilə bilər. Yönlənən zəng üçün operator pul tuta bilər.</div></div>
@@ -210,7 +216,21 @@ function showContacts(l){if(!l)return;book=l;const c=$("contacts");c.className=l
 async function loadContacts(){showContacts(await act("contactmsg",book.length?"":"oxunur...",()=>get("/api/contacts")));}
 async function addContact(){const l=await act("contactmsg","yazılır...",()=>post("/api/contacts/add",{name:$("cname").value,number:$("cnum").value}),"əlavə olundu");if(l){showContacts(l);$("cname").value=$("cnum").value="";}}
 async function delContact(i){if(!confirm(`${book[i].name} SIM-dən silinsin?`))return;showContacts(await act("contactmsg","silinir...",()=>post("/api/contacts/delete",{item:book[i]}),"silindi"));}
-async function rejectCall(){try{await post("/api/call/reject");$("callbar").style.display="none";}catch(e){st(e.message,1);}}
+async function rejectCall(){try{showCall(await post("/api/call/hangup"));}catch(e){st(e.message,1);}}
+const CALLNAMES={idle:"Zəng yoxdur",dialing:"Yığılır...",ringing:"Zəng gedir...",active:"Danışıq gedir",incoming:"Gələn zəng",held:"Gözləmədə"};
+let callSt={state:"idle"};
+function showCall(c){if(!c)return;callSt=c;const s=$("callstate");s.className="hint";
+ s.textContent=c.number?(CALLNAMES[c.state]||c.state)+": "+c.number:(CALLNAMES[c.state]||c.state);
+ const idle=c.state==="idle";
+ $("dialbtn").style.display=idle?"inline-block":"none";$("dialnum").disabled=!idle;
+ $("answerbtn").style.display=c.state==="incoming"?"inline-block":"none";
+ $("hangbtn").style.display=idle?"none":"inline-block";
+ const b=$("callbar");if(c.state==="incoming"){b.style.display="flex";$("callnum").textContent="📞 Gələn zəng: "+(c.number||"");}else if(idle&&cur===6)b.style.display="none";}
+async function loadCall(){try{showCall(await get("/api/call"));}catch(e){}}
+async function doCall(){const n=$("dialnum").value.trim();if(!n)return;$("callstate").className="hint";$("callstate").textContent="yığılır...";
+ try{showCall(await post("/api/call/dial",{number:n}));}catch(e){$("callstate").className="err";$("callstate").textContent=e.message;}}
+async function answerCall(){try{showCall(await post("/api/call/answer"));}catch(e){st(e.message,1);}}
+async function hangupCall(){try{showCall(await post("/api/call/hangup"));}catch(e){st(e.message,1);}}
 let evId=-1;
 function showEvents(d){const b=$("callbar");b.style.display=d.call?"flex":"none";$("callnum").textContent=d.call?"📞 Gələn zəng: "+d.call:"";
  if(d.event_id===evId)return;evId=d.event_id;if(!d.events.length)return;$("events").className="";
@@ -244,10 +264,11 @@ async function poll(){try{const d=await get("/api/link");showEvents(d);if(d.conn
  setTimeout(poll,2000);}
 async function quietLoad(){if(!linked||quiet)return;quiet=true;const s=seq;try{const d=await get("/api/status");if(s===seq)show(d);}catch(e){}quiet=false;}
 // açılan bölmə dərhal, canlı bölmələr 5 saniyədən bir özü yenilənir
-function enter(){if(!linked)return;({0:quietLoad,1:loadSms,3:loadNet,4:loadRadio,5:loadContacts,6:loadForward,7:()=>{if(!stkS)stkRun("open");}}[cur]||(()=>{}))();}
+function enter(){if(!linked)return;({0:quietLoad,1:loadSms,3:loadNet,4:loadRadio,5:loadContacts,6:()=>{loadForward();loadCall();},7:()=>{if(!stkS)stkRun("open");}}[cur]||(()=>{}))();}
 let liveBusy=false;
 setInterval(async()=>{if(!linked||liveBusy)return;const f={0:quietLoad,3:loadNet,4:loadRadio}[cur];if(!f)return;liveBusy=true;await f();liveBusy=false;},5000);
 setInterval(refreshPorts,10000);
+setInterval(()=>{if(linked&&(cur===6||callSt.state!=="idle"))loadCall();},2000);
 refreshPorts();poll();
 </script></body></html>"""
 
@@ -319,6 +340,14 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.run(lambda m: extras.add_contact(m, body.get("name", ""), body.get("number", "")))
         if path == "/api/contacts/delete":
             return MGR.run(lambda m: extras.delete_contact(m, body.get("item")))
+        if path == "/api/call":
+            return MGR.run(extras.call_state)
+        if path == "/api/call/dial":
+            return MGR.run(lambda m: extras.dial(m, body.get("number", "")))
+        if path == "/api/call/answer":
+            return MGR.run(extras.answer_call)
+        if path == "/api/call/hangup":
+            return MGR.run(extras.hangup)
         if path == "/api/call/reject":
             return MGR.run(extras.reject)
         if path == "/api/forward":

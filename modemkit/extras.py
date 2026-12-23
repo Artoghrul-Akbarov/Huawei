@@ -113,13 +113,75 @@ def delete_contact(modem, item: dict) -> list[dict]:
 
 
 # --- zənglər ---
+CALL_STATE = {"0": "active", "1": "held", "2": "dialing", "3": "ringing", "4": "incoming", "5": "incoming"}
+PRI = {"idle": 0, "held": 1, "dialing": 2, "ringing": 3, "active": 4, "incoming": 5}
+
+
+def call_state(modem) -> dict:
+    """Aktiv zəngin vəziyyəti: idle/dialing/ringing/active/incoming/held + nömrə."""
+    m = _at(modem)
+    best = {"state": "idle", "number": "", "dir": "out"}
+    for line in m.value("AT+CLCC").splitlines():
+        g = re.match(r"\+CLCC:\s*\d+,(\d),(\d)", line.strip())
+        if not g:
+            continue
+        st = CALL_STATE.get(g[2])
+        if not st:
+            continue
+        num = re.search(r'"([^"]*)"', line)
+        cand = {"state": st, "number": number(num[1]) if num and num[1] else ("gizli nömrə" if st in ("incoming", "ringing") else ""),
+                "dir": "in" if g[1] == "1" else "out"}
+        if PRI[st] >= PRI[best["state"]]:
+            best = cand
+    return best
+
+
 def incoming(m) -> str | None:
-    """Gələn zəngin nömrəsi; zəng yoxdursa None."""
+    """Gələn zəngin nömrəsi; zəng yoxdursa None. (bildiriş üçün)"""
     for d, stat, rest in re.findall(r"\+CLCC:\s*\d+,(\d),(\d)([^\n]*)", m.value("AT+CLCC")):
         if d == "1" and stat in "45":
             r = re.search(r'"([^"]*)"', rest)
             return number(r[1]) if r and r[1] else "gizli nömrə"
     return None
+
+
+def _audio(m) -> None:
+    """Zəng qurulandan sonra səsi PCM/USB kanalına yönləndirmə cəhdi.
+    Firmware bu əmri dəstəkləməsə, zərərsizdir — sadəcə səs PC-dən getməz."""
+    m.send("AT^DDSETEX=2", 5)
+
+
+def dial(modem, num: str) -> dict:
+    m = _at(modem)
+    num = re.sub(r"[\s\-()]", "", num or "")
+    if not re.fullmatch(r"\+?\d{3,15}", num):
+        raise ValueError("Nömrə düzgün deyil (məs. +994501234567)")
+    if call_state(modem)["state"] != "idle":
+        raise RuntimeError("Artıq aktiv zəng var, əvvəlcə onu bitirin")
+    m.send('AT+CSCS="GSM"')
+    r = m.send(f"ATD{num};", 20)
+    if not r.endswith("OK"):
+        if "NO CARRIER" in r or "BUSY" in r or "NO DIALTONE" in r:
+            raise RuntimeError("Zəng qurulmadı. SIM-də kontur, nömrə və şəbəkəni yoxlayın.")
+        raise RuntimeError("Zəng alınmadı. Səs funksiyası və ya şəbəkə problemi ola bilər.")
+    _audio(m)
+    return call_state(modem)
+
+
+def answer_call(modem) -> dict:
+    m = _at(modem)
+    if call_state(modem)["state"] != "incoming":
+        raise RuntimeError("Cavab veriləcək gələn zəng yoxdur")
+    if not m.send("ATA", 15).endswith("OK"):
+        raise RuntimeError("Cavab verilmədi")
+    _audio(m)
+    return call_state(modem)
+
+
+def hangup(modem) -> dict:
+    m = _at(modem)
+    m.send("AT+CHUP", 10)
+    return call_state(modem)
 
 
 def reject(modem) -> str:

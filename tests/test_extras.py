@@ -191,3 +191,81 @@ def test_deliver_retries(mgr, monkeypatch):
     monkeypatch.setattr(b.stop, "wait", lambda t: None)
     b.push("a"); b.deliver()
     assert out == ["a", "a"] and b.outbox == []
+
+
+class Phone(Full):
+    """Zəng edə bilən saxta modem: ATD yığır, ATA cavab verir, CHUP bitirir."""
+    def __init__(self, *a, **k):
+        super().__init__()
+        self.call = None   # (dir, state, number): dir 0=çıxan 1=gələn
+
+    def write(self, b):
+        c = b.decode().strip("\r")
+        self.log.append(c)
+        if c == "AT+CLCC":
+            line = ""
+            if self.call:
+                d, stt, n = self.call
+                line = f'+CLCC: 1,{d},{stt},0,0,"{n}",145\r\n'
+            self.buf += ("\r\n" + line + "OK\r\n").encode()
+        elif c.startswith("ATD"):
+            self.call = (0, 2, c[3:].rstrip(";"))   # dialing
+            self.buf += b"\r\nOK\r\n"
+        elif c == "ATA":
+            if self.call:
+                self.call = (self.call[0], 0, self.call[2])    # active, dir qalır
+            self.buf += b"\r\nOK\r\n"
+        elif c == "AT+CHUP":
+            self.call = None
+            self.buf += b"\r\nOK\r\n"
+        elif c == "AT^DDSETEX=2":
+            self.buf += b"\r\nOK\r\n"
+        else:
+            super().write(b)
+
+
+@pytest.fixture
+def phone(monkeypatch):
+    monkeypatch.setattr(engine.serial, "Serial", Phone)
+    monkeypatch.setattr(device.serial.tools.list_ports, "comports", fake_ports)
+    x = device.Manager()
+    x.connect("auto")
+    return x
+
+
+def test_call_outgoing(phone):
+    ser = phone.modem.m.ser
+    assert phone.run(extras.call_state)["state"] == "idle"
+    s = phone.run(lambda m: extras.dial(m, "+994 50 111 22 33"))
+    assert s["state"] == "dialing" and s["number"] == "+994501112233" and s["dir"] == "out"
+    assert 'ATD+994501112233;' in ser.log and "AT^DDSETEX=2" in ser.log
+    ser.call = (0, 3, "+994501112233")                # qarşı tərəf zəng çalır
+    assert phone.run(extras.call_state)["state"] == "ringing"
+    ser.call = (0, 0, "+994501112233")                # qoşuldu
+    assert phone.run(extras.call_state)["state"] == "active"
+    assert phone.run(extras.hangup)["state"] == "idle" and ser.call is None
+    for bad in ("12", "abc", ""):
+        with pytest.raises(ValueError):
+            phone.run(lambda m: extras.dial(m, bad))
+
+
+def test_call_incoming(phone):
+    ser = phone.modem.m.ser
+    ser.call = (1, 4, "+994559998877")                # gələn zəng
+    s = phone.run(extras.call_state)
+    assert s["state"] == "incoming" and s["number"] == "+994559998877" and s["dir"] == "in"
+    assert extras.incoming(phone.modem.m) == "+994559998877"
+    s = phone.run(extras.answer_call)                 # cavab ver -> danışıq
+    assert s["state"] == "active" and "ATA" in ser.log
+    assert phone.run(extras.hangup)["state"] == "idle" and ser.call is None
+    with pytest.raises(RuntimeError):
+        phone.run(extras.answer_call)                 # cavab veriləcək zəng yoxdur
+    ser.call = (1, 4, "+99455")                        # yeni gələn zəngi rədd et
+    assert phone.run(extras.reject) == "Zəng rədd edildi" and ser.call is None
+
+
+def test_call_busy(phone):
+    real = phone.modem.m.send
+    phone.modem.m.send = lambda c, t=3: "NO CARRIER" if c.startswith("ATD") else real(c, t)
+    with pytest.raises(RuntimeError, match="kontur"):
+        phone.run(lambda m: extras.dial(m, "+994501112233"))
