@@ -94,7 +94,7 @@ class App:
     def __init__(self, url: str, hidden: bool = False):
         import webview
         self.quitting, self.told, self.icon = False, False, None
-        self.win = webview.create_window(TITLE, url, width=1100, height=760, min_size=(720, 520), hidden=hidden,
+        self.win = webview.create_window(TITLE, url, width=400, height=820, min_size=(340, 600), hidden=hidden,
                                          background_color="#0b1220", text_select=True)
         self.win.events.closing += self.closing
 

@@ -69,6 +69,23 @@ main{padding:14px;max-width:none;margin:0;flex:1;padding-bottom:92px}
 .callbtn:hover{background:#34d98a}.callbtn.hang{background:#e5484d}.callbtn.hang:hover{background:#ff5c61}
 .backsp{background:none;color:#8aa0c0;font-size:22px;padding:0;width:48px}.backsp:hover{background:none;color:#fff}
 .tabs{display:none}
+/* Android telefon görünüşü */
+body{background:#070b11;font-family:Roboto,system-ui,Segoe UI,sans-serif}
+.phone{background:#0e1522;box-shadow:0 0 0 1px #16233a}
+.topbar{background:#15233b;padding:12px 16px;font-size:14px;position:sticky;top:0;z-index:4;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.topbar #mode{font-weight:600;color:#eaf1fb}.topbar #status{font-size:12px}
+main{padding:14px 14px 96px}
+.card{border-radius:18px;background:#13203a;border-color:#1c2c4d}
+button{border-radius:12px}
+.bottomnav{background:#101a2c;border-top:1px solid #1c2c4d;box-shadow:0 -2px 10px rgba(0,0,0,.4)}
+.bottomnav button{padding:9px 2px;transition:color .15s}.bottomnav button b{font-size:20px}
+.bottomnav button.on{color:#5b8cff;background:#15233b}
+#moremenu{background:#101a2c;border-top:1px solid #1c2c4d}#moremenu button{background:#1c2c4d;border-radius:12px;padding:10px}
+.key{background:#18263f;transition:background .12s}.key:hover,.key:active{background:#243a5e}
+.callbtn{box-shadow:0 6px 16px rgba(43,182,115,.45)}.callbtn.hang{box-shadow:0 6px 16px rgba(229,72,77,.45)}
+#dialnum{color:#fff}
+.msg{border-radius:14px;background:#13203a;border-color:#1c2c4d}
+input,select,textarea{border-radius:10px;border-color:#28395c}
 </style></head><body>
 <div class="phone">
 <div class="topbar"><b id="mode">qoşulmayıb</b><span id="status">modem axtarılır...</span><select id="port" onchange="connect()"></select></div>
@@ -137,9 +154,7 @@ main{padding:14px;max-width:none;margin:0;flex:1;padding-bottom:92px}
 <div class="hint" id="audiorow" style="text-align:center;margin-top:4px">Səs portu: <select id="voiceport" onchange="setVoicePort()" style="font-size:12px;padding:3px 6px"><option value="">avtomatik</option></select> <span id="audiost"></span></div>
 <h2 class="sec" style="margin-top:18px">Hadisələr</h2>
 <div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri).</div>
-<div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div>
-<h2 class="sec" style="margin-top:18px">Zəng yönləndirmə</h2>
-<div id="forward" class="hint">Bu nömrəyə gələn zənglər başqa nömrəyə keçirilə bilər. Yönlənən zəng üçün operator pul tuta bilər.</div></div>
+<div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div></div>
 
 <div class="panel"><h2 class="sec">SIM menyusu <button class="sec" onclick="stkClose()">Söndür</button></h2>
 <div class="hint">Sınaq funksiyasıdır. Bəzi bəndlər ödənişli xidmət qoşa bilər. PIN sorğusu görünür, amma PIN göndərmək hələ bağlıdır.</div>
@@ -162,6 +177,8 @@ main{padding:14px;max-width:none;margin:0;flex:1;padding-bottom:92px}
 <div class="card"><label><input type="checkbox" id="autostart" onchange="setAuto()"> Windows başlayanda proqram da açılsın</label>
 <div class="hint" style="margin-top:8px">Seçsəniz, proqram Windows ilə birlikdə saatın yanında gizli açılır. Seçməsəniz, yalnız özünüz açanda işləyir.</div></div>
 <div class="hint" style="margin-top:12px">X basanda proqram bağlanmır, saatın yanında işləyir. Tam bağlamaq üçün həmin ikona sağ klik edib "Çıxış" seçin.</div>
+<h2 class="sec" style="margin-top:18px">Zəng yönləndirmə</h2>
+<div id="forward" class="hint">Bu nömrəyə gələn zənglər başqa nömrəyə keçirilə bilər. Yönlənən zəng üçün operator pul tuta bilər.</div>
 <div id="setmsg" class="hint" style="margin-top:8px"></div></div>
 </main>
 <nav class="bottomnav">
@@ -174,7 +191,7 @@ main{padding:14px;max-width:none;margin:0;flex:1;padding-bottom:92px}
 <button onclick="tab(2,this)">USSD / Balans</button><button onclick="tab(3,this)">İnternet</button>
 <button onclick="tab(4,this)">Şəbəkə</button><button onclick="tab(7,this)">SIM menyusu</button>
 <button onclick="tab(8,this)">AT konsol</button><button onclick="tab(9,this);loadBot()">Telegram</button>
-<button onclick="tab(10,this);loadSettings()">Ayarlar</button></div>
+<button onclick="tab(10,this);loadSettings();loadForward()">Ayarlar</button></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -308,7 +325,7 @@ async function poll(){try{const d=await get("/api/link");showEvents(d);if(d.conn
  setTimeout(poll,2000);}
 async function quietLoad(){if(!linked||quiet)return;quiet=true;const s=seq;try{const d=await get("/api/status");if(s===seq)show(d);}catch(e){}quiet=false;}
 // açılan bölmə dərhal, canlı bölmələr 5 saniyədən bir özü yenilənir
-function enter(){if(!linked)return;({0:quietLoad,1:loadSms,3:loadNet,4:loadRadio,5:loadContacts,6:()=>{loadForward();loadCall();loadVoicePorts();},7:()=>{if(!stkS)stkRun("open");}}[cur]||(()=>{}))();}
+function enter(){if(!linked)return;({0:quietLoad,1:loadSms,3:loadNet,4:loadRadio,5:loadContacts,6:()=>{loadCall();loadVoicePorts();},7:()=>{if(!stkS)stkRun("open");}}[cur]||(()=>{}))();}
 let liveBusy=false;
 setInterval(async()=>{if(!linked||liveBusy)return;const f={0:quietLoad,3:loadNet,4:loadRadio}[cur];if(!f)return;liveBusy=true;await f();liveBusy=false;},5000);
 setInterval(refreshPorts,10000);
