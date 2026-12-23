@@ -25,22 +25,64 @@ INTRO = (
     "Nəsə alınmasa, orijinal diski geri yükləmək olar."
 )
 
-def run_flash(path, label, log, done):
+NO_WINDOW = 0x08000000
+
+def huawei_ports():
+    """Huawei (VID_12D1) COM portlarının nömrələrini qaytarır."""
+    ps = (r"Get-CimInstance Win32_PnPEntity | "
+          r"Where-Object { $_.PNPDeviceID -like 'USB\VID_12D1*' -and $_.Name -match '\(COM\d+\)' } | "
+          r"ForEach-Object { if ($_.Name -match '\(COM(\d+)\)') { $Matches[1] } }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                             capture_output=True, text=True, timeout=20, creationflags=NO_WINDOW).stdout
+        return [n for n in (l.strip() for l in out.splitlines()) if n.isdigit()]
+    except Exception:
+        return []
+
+def flash_one(path, port, log):
+    """Bir portda cəhd. Qaytarır: 'ok' | 'rejected' | 'noport' | 'fail'."""
+    out = []
+    try:
+        p = subprocess.Popen([FLASHER, "-p" + str(port), path],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+        for raw in iter(p.stdout.readline, b""):
+            t = raw.decode("cp866", errors="replace"); out.append(t); log(t)
+        p.wait()
+    except Exception as e:
+        log(f"\nXƏTA: {e}\n"); return "fail"
+    s = "".join(out)
+    if "Отвергнут" in s or "Ошибка" in s:      # modem qəbul etmədi
+        return "rejected"
+    if "100%" in s or "записано" in s:          # həqiqətən yazıldı
+        return "ok"
+    if "не обнаружен" in s or "не открывается" in s or "не в режиме" in s.lower():
+        return "noport"
+    return "fail"
+
+def run_flash(path, label, port, log, done):
     if not os.path.exists(FLASHER) or not os.path.exists(path):
         log("XƏTA: lazımi fayllar tapılmadı.\n"); done(); return
-    log(f"\n=== {label} ===\nModem axtarılır və yazılır...\n")
-    try:
-        p = subprocess.Popen([FLASHER, path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             creationflags=0x08000000)  # CREATE_NO_WINDOW
-        for raw in iter(p.stdout.readline, b""):
-            log(raw.decode("cp866", errors="replace"))
-        p.wait()
-        if p.returncode == 0:
-            log("\nBİTDİ. Modemi çıxarıb yenidən taxın — yeni disk görünəcək.\n")
-        else:
-            log(f"\nYazma baş tutmadı (kod {p.returncode}). Modem diski qəbul etmədisə, dəyişiklik olmayıb.\n")
-    except Exception as e:
-        log(f"\nXƏTA: {e}\n")
+    log(f"\n=== {label} ===\n")
+    ports = [port] if port else huawei_ports()
+    if not ports:
+        log("Modem portu tapılmadı. Modem taxılıdırmı? Modem Paneli bağlıdırmı?\n"
+            "Portu əl ilə yazıb yenidən cəhd edin (Modem Panelində göstərilən nömrə).\n"); done(); return
+    log("Yoxlanan portlar: COM" + ", COM".join(ports) + "\n")
+    res = "noport"
+    for pt in ports:
+        log(f"\n--- COM{pt} ---\n")
+        res = flash_one(path, pt, log)
+        if res in ("ok", "rejected"):
+            break
+    if res == "ok":
+        log("\n✓ YAZILDI. Modemi çıxarıb yenidən taxın — yeni disk görünəcək.\n")
+    elif res == "rejected":
+        log("\n✗ Modem bu diski QƏBUL ETMƏDİ (imza yoxlaması). Modemə heç nə yazılmadı — təhlükə yoxdur.\n")
+    elif res == "noport":
+        log("\n✗ Yazma portu tapılmadı. Modem yazma rejiminə keçmədi. Heç nə yazılmadı.\n"
+            "Firmware-i necə yazmışdınızsa, həmin üsul/port lazımdır.\n")
+    else:
+        log("\n✗ Yazma baş tutmadı. Modemə dəyişiklik olmadı.\n")
     done()
 
 class App:
@@ -51,6 +93,9 @@ class App:
         tk.Message(root, text=INTRO, width=520, justify="left").pack(padx=16)
         self.log = scrolledtext.ScrolledText(root, height=14, font=("Consolas", 9))
         self.log.pack(fill="both", expand=True, padx=16, pady=10)
+        pf = tk.Frame(root); pf.pack(pady=(0, 2))
+        tk.Label(pf, text="COM port (boş = avtomatik):").pack(side="left")
+        self.port = tk.Entry(pf, width=6); self.port.pack(side="left", padx=6)
         bar = tk.Frame(root); bar.pack(pady=(0, 12))
         self.write = tk.Button(bar, text="Proqramı modemə yaz", width=24, height=2,
                                bg="#0a7cff", fg="white", font=("Segoe UI", 10, "bold"), command=self.do_write)
@@ -67,7 +112,8 @@ class App:
 
     def _start(self, path, label):
         self.write.config(state="disabled"); self.restore.config(state="disabled")
-        threading.Thread(target=run_flash, args=(path, label, self._log, self._done), daemon=True).start()
+        port = "".join(c for c in self.port.get() if c.isdigit())
+        threading.Thread(target=run_flash, args=(path, label, port, self._log, self._done), daemon=True).start()
 
     def do_write(self):
         if messagebox.askyesno("Təsdiq", "Modem Paneli bağlıdır və modem taxılıdır?\nYazmağa başlayaq?"):
