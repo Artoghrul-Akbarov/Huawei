@@ -180,7 +180,7 @@ def open_modem(target: str = "auto", host: str = HOST):
         return m, m.snapshot()
     if target not in ("auto", "", None):
         if target not in {p["id"] for p in ports()}:
-            raise RuntimeError(f"{target} artıq yoxdur. Siyahını yeniləyin.")
+            raise RuntimeError(f"{target} artıq yoxdur. Başqa port seçin.")
         return _open_serial(target)
     errors = []
     for p in ports():

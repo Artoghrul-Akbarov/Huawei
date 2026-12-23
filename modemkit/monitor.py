@@ -25,6 +25,7 @@ class Monitor:
     def __init__(self, mgr, notify, path: Path):
         self.mgr, self.notify, self.path = mgr, notify, path
         self.events, self.call, self.count = [], None, 0
+        self.box_id, self.box_key = 0, None             # SMS siyahısı dəyişəndə artır
         self.seq, self.next_sms, self.full, self.saved = -1, 0.0, False, 0.0
         try:
             d = json.loads(path.read_text("utf-8"))
@@ -34,7 +35,7 @@ class Monitor:
 
     def state(self) -> dict:
         m = getattr(self.mgr.modem, "m", None)
-        return {"call": self.call, "events": self.events[-30:], "event_id": self.count,
+        return {"call": self.call, "events": self.events[-30:], "event_id": self.count, "sms_id": self.box_id,
                 "stk": bool(m and m.stk_on and m.stin)}
 
     def _save(self):
@@ -59,7 +60,7 @@ class Monitor:
             if m:
                 m.sms_flag = False
                 used = storage(m)
-            self.next_sms = time.monotonic() + 30
+            self.next_sms = time.monotonic() + 10
             box = modem.read_sms()
         return call, box, used
 
@@ -80,6 +81,9 @@ class Monitor:
         if box is None:
             return
         self.seq = seq
+        key = [(s["index"], s["sender"], s["time"], s["text"]) for s in box]
+        if key != self.box_key:
+            self.box_id, self.box_key = self.box_id + 1, key
         changed = False
         for s in box:
             h = hashlib.sha1(f"{s['sender']}|{s['time']}|{s['text']}".encode()).hexdigest()

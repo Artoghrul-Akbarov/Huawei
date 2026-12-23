@@ -171,6 +171,6 @@ def ussd(m: ATModem, code: str, wait: float = 40, step: float = 3) -> str:
                 if not more:
                     more = ["SMS yaddaşı doludur, ona görə cavab gələ bilmir. SMS bölməsində köhnə "
                             "mesajları silib yenidən yoxlayın." if _storage_full(m) else
-                            "Davamı hələ gəlməyib. Bir az sonra SMS bölməsində \"Yenilə\" basın."]
+                            "Davamı hələ gəlməyib. Cavab gələn kimi SMS bölməsində özü görünəcək."]
                 return "\n\n".join([first, *more])
     raise RuntimeError("Operatordan cavab gəlmədi")

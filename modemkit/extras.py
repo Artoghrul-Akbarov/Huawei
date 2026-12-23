@@ -106,7 +106,7 @@ def add_contact(modem, name: str, num: str) -> list[dict]:
 def delete_contact(modem, item: dict) -> list[dict]:
     m = _at(modem)
     if not isinstance(item, dict) or item not in contacts(modem):   # siyahı köhnə ola bilər
-        raise RuntimeError("Kontakt dəyişib, siyahını yeniləyin")
+        raise RuntimeError("Kontakt dəyişib. Bölməni yenidən açın.")
     if not m.send(f"AT+CPBW={int(item['index'])}", 10).endswith("OK"):
         raise RuntimeError("Kontakt silinmədi")
     return contacts(modem)
@@ -168,5 +168,5 @@ def set_forwarding(modem, reason, num: str) -> dict:
         raise RuntimeError("Operator dəyişikliyi qəbul etmədi")
     r = _forward_one(m, reason)
     if not r or r["active"] != bool(num):
-        raise RuntimeError("Dəyişiklik təsdiqlənmədi. Siyahını yeniləyib yoxlayın.")
+        raise RuntimeError("Operator dəyişikliyi təsdiqləmədi. Bir az sonra yenidən yoxlayın.")
     return {"reason": reason, "text": FORWARD[reason], **r}

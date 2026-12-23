@@ -44,8 +44,8 @@ SIM = {
     "failure": ("SIM oxunmur", "SIM taxılmayıb və ya kontakt yoxdur. Modemi USB-dən çıxarın, SIM-in "
                 "istiqamətini və adapteri yoxlayın, kontaktları quru parça ilə silib yenidən qoşun. "
                 "Kömək etməsə, başqa SIM ilə yoxlayın."),
-    "busy": ("SIM hazırlanır", "10-20 saniyə gözləyib \"Yenilə\" basın."),
-    "unknown": ("SIM vəziyyəti naməlum", "Modemi çıxarıb yenidən qoşun və \"Yenilə\" basın."),
+    "busy": ("SIM hazırlanır", "10-20 saniyə gözləyin, özü yenilənəcək."),
+    "unknown": ("SIM vəziyyəti naməlum", "Modemi çıxarıb yenidən qoşun."),
 }
 CME = {"10": "absent", "11": "pin", "12": "puk", "13": "failure", "14": "busy", "15": "failure"}
 

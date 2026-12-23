@@ -51,13 +51,12 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 .hint{color:#8aa0c0;font-size:13px}.err{color:#ff6b6b}h2.sec{font-size:14px;color:#cdd9ee;margin:0 0 8px}
 </style></head><body>
 <header><h1>MODEM PANELİ</h1><span class="badge" id="mode">qoşulmayıb</span>
-<div class="bar"><select id="port"></select><button class="sec" onclick="refreshPorts()">Portlar</button>
-<button onclick="connect()">Qoşul</button><span id="status">modem axtarılır...</span></div></header>
+<div class="bar"><select id="port" onchange="connect()"></select><span id="status">modem axtarılır...</span></div></header>
 <main>
 <div class="tabs">
 <button class="on" onclick="tab(0,this)">Cihaz</button><button onclick="tab(1,this)">SMS</button>
 <button onclick="tab(2,this)">USSD / Balans</button><button onclick="tab(3,this)">İnternet</button>
-<button onclick="tab(4,this);loadRadio()">Şəbəkə</button><button onclick="tab(5,this);loadContacts()">Kontaktlar</button>
+<button onclick="tab(4,this)">Şəbəkə</button><button onclick="tab(5,this)">Kontaktlar</button>
 <button onclick="tab(6,this)">Zənglər</button><button onclick="tab(7,this)">SIM menyusu</button>
 <button onclick="tab(8,this)">AT konsol</button><button onclick="tab(9,this);loadBot()">Telegram</button></div>
 <div class="card" id="callbar"><span id="callnum"></span><button class="del" onclick="rejectCall()">Rədd et</button></div>
@@ -74,11 +73,11 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="row"><span>Güc</span><span class="sig" id="sigbar"></span></div>
 <div class="row"><span>Kilid</span><b id="lock">—</b></div></div></div>
 <div class="card" id="simhint"></div>
-<div class="send"><button class="sec" onclick="load()">Yenilə</button>
+<div class="send">
 <button class="sec" id="unlockbtn" style="display:none" onclick="unlock()">Kodla aç</button>
 <button class="sec" id="combtn" style="display:none" onclick="toCom()">COM rejiminə keçir</button></div></div>
 
-<div class="panel"><h2 class="sec">SMS <button class="sec" onclick="loadSms()">Yenilə</button>
+<div class="panel"><h2 class="sec">SMS
 <button class="del" id="delall" style="display:none" onclick="delSms()">Hamısını sil</button></h2>
 <div id="sms" class="hint">Modem qoşulanda mesajlar burada görünəcək.</div>
 <div class="send"><input id="num" placeholder="+994501234567" size="16">
@@ -91,18 +90,18 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 
 <div class="panel"><h2 class="sec">İnternet</h2>
 <div class="send"><input id="apn" placeholder="APN (məs. internet)" size="16"><button onclick="setApn()">APN yaz</button></div>
-<div class="send"><select id="conns"></select><button class="sec" onclick="loadNet()">Yenilə</button>
+<div class="send"><select id="conns"></select>
 <button onclick="netConnect()">Qoşul</button><button class="sec" onclick="netDisc()">Kəs</button></div>
-<pre id="netout">Qeyd: faktiki internet qoşulması Windows-dakı bir şəbəkə bağlantısını (və ya Mobile Partner) tələb edir.</pre></div>
+<div id="netstat" class="hint" style="margin-top:8px"></div><pre id="netout">Qeyd: faktiki internet qoşulması Windows-dakı bir şəbəkə bağlantısını (və ya Mobile Partner) tələb edir.</pre></div>
 
-<div class="panel"><h2 class="sec">Şəbəkə <button class="sec" onclick="loadRadio()">Yenilə</button></h2>
+<div class="panel"><h2 class="sec">Şəbəkə</h2>
 <div class="grid"><div class="card"><h2>Siqnal</h2><div id="radio" class="hint">—</div></div>
 <div class="card"><h2>Trafik (modemin sayğacı)</h2><div id="traffic" class="hint">—</div>
 <div class="send"><button class="sec" onclick="clearTraffic()">Sıfırla</button></div></div></div>
 <div class="send"><button class="sec" onclick="setMode('auto')">Avtomatik</button><button class="sec" onclick="setMode('3g')">Yalnız 3G</button>
 <button class="sec" onclick="setMode('2g')">Yalnız 2G</button></div><div id="radiomsg" class="hint"></div></div>
 
-<div class="panel"><h2 class="sec">SIM kontaktları <button class="sec" onclick="loadContacts()">Yenilə</button></h2>
+<div class="panel"><h2 class="sec">SIM kontaktları</h2>
 <div id="contacts" class="hint">—</div>
 <div class="send"><input id="cname" class="t" maxlength="20" placeholder="Ad"><input id="cnum" placeholder="+994501234567" size="16">
 <button onclick="addContact()">Əlavə et</button></div><div id="contactmsg" class="hint"></div></div>
@@ -110,13 +109,12 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="panel"><h2 class="sec">Hadisələr</h2>
 <div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri). Zəng edən nömrə görünür, danışmaq mümkün deyil.</div>
 <div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div>
-<h2 class="sec" style="margin-top:18px">Zəng yönləndirmə <button class="sec" onclick="loadForward()">Operatordan soruş</button></h2>
+<h2 class="sec" style="margin-top:18px">Zəng yönləndirmə</h2>
 <div id="forward" class="hint">Bu nömrəyə gələn zənglər başqa nömrəyə keçirilə bilər. Yönlənən zəng üçün operator pul tuta bilər.</div></div>
 
-<div class="panel"><h2 class="sec">SIM menyusu <button class="sec" onclick="stkRun('open')">Aç</button>
-<button class="sec" onclick="stkClose()">Söndür</button></h2>
+<div class="panel"><h2 class="sec">SIM menyusu <button class="sec" onclick="stkClose()">Söndür</button></h2>
 <div class="hint">Sınaq funksiyasıdır. Bəzi bəndlər ödənişli xidmət qoşa bilər. PIN sorğusu görünür, amma PIN göndərmək hələ bağlıdır.</div>
-<div class="card" id="stk" style="margin-top:10px">Başlamaq üçün "Aç" basın.</div></div>
+<div class="card" id="stk" style="margin-top:10px">Modem qoşulanda menyu burada açılacaq.</div></div>
 
 <div class="panel"><h2 class="sec">AT konsol <span class="hint">(təhlükəli əmrlər bağlıdır)</span></h2>
 <div class="hint">Bir neçə əmri birdən yaza bilərsiniz, ardıcıl göndəriləcək. Enter göndərir, Shift+Enter yeni sətir açır.</div>
@@ -133,9 +131,10 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 </main>
 <script>
 const $=id=>document.getElementById(id);
+let cur=0;
 function st(t,e){$("status").textContent=t;$("status").className=e?"err":"";}
 function tab(i,b){document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
- b.classList.add('on');document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('on',j===i));}
+ cur=i;enter();b.classList.add('on');document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('on',j===i));}
 async function get(p){const r=await fetch(p);const j=await r.json();if(!j.ok)throw new Error(j.error||"xəta");return j.data;}
 async function post(p,b){const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});
  const j=await r.json();if(!j.ok)throw new Error(j.error||"xəta");return j.data;}
@@ -152,30 +151,33 @@ function botShow(d){$("optnotify").checked=d.notify;$("optmask").checked=d.mask;
 async function loadBot(){try{botShow(await get("/api/bot"));}catch(e){$("botout").textContent=e.message;}}
 async function botOn(){try{botShow(await post("/api/bot/start",{token:$("bottok").value,allowed:$("botid").value}));$("bottok").value="";setTimeout(loadBot,3000);}catch(e){$("botout").textContent=e.message;}}
 async function botOff(){try{botShow(await post("/api/bot/remove"));}catch(e){$("botout").textContent=e.message;}}
-async function refreshPorts(){try{const p=await get("/api/ports");const s=$("port"),v=s.value;s.innerHTML='<option value="auto">Avtomatik tap</option>'+
- p.map(x=>`<option value="${x.id}">${esc(x.id)} — ${esc(x.name)}</option>`).join("")+'<option value="hilink">HiLink (192.168.8.1)</option>';if([...s.options].some(o=>o.value===v))s.value=v;}catch(e){st(e.message,1);}}
+let portHtml="";
+async function refreshPorts(){try{const p=await get("/api/ports");const s=$("port"),v=s.value,h='<option value="auto">Avtomatik tap</option>'+
+ p.map(x=>`<option value="${x.id}">${esc(x.id)} — ${esc(x.name)}</option>`).join("")+'<option value="hilink">HiLink (192.168.8.1)</option>';if(h===portHtml)return;portHtml=h;s.innerHTML=h;if([...s.options].some(o=>o.value===v))s.value=v;}catch(e){st(e.message,1);}}
 async function connect(){st("qoşulur...");try{show(await post("/api/connect",{target:$("port").value}));st("qoşuldu");}catch(e){st(e.message,1);}}
-async function load(){st("yenilənir...");try{show(await get("/api/status"));st("hazır");}catch(e){st(e.message,1);}}
 async function unlock(){const c=prompt("Operatordan aldığın unlock kodu (hər səhv kod bir cəhd aparır):");if(!c)return;
- try{const r=await post("/api/unlock",{code:c});alert(r.text);load();}catch(e){alert(e.message);}}
-let smsList=[];
-async function loadSms(){const b=$("sms");b.textContent="oxunur...";$("delall").style.display="none";
- try{showSms(await get("/api/sms"));}catch(e){b.className="err";b.textContent=e.message;}}
-async function delSms(i){const l=i===undefined?smsList:[smsList[i]];if(!l.length)return;
+ try{const r=await post("/api/unlock",{code:c});alert(r.text);quietLoad();}catch(e){alert(e.message);}}
+let smsList=null,smsBusy=false;
+async function loadSms(){if(smsBusy)return;smsBusy=true;const b=$("sms");if(!smsList)b.textContent="oxunur...";
+ try{showSms(await get("/api/sms"));}catch(e){if(!smsList){b.className="err";b.textContent=e.message;}}smsBusy=false;}
+async function delSms(i){if(smsBusy||!smsList)return;const l=i===undefined?smsList:[smsList[i]];if(!l.length)return;
  if(!confirm(i===undefined?`Göstərilən ${l.length} SMS modemdən silinsin? Geri qaytarmaq olmur.`:`${l[0].sender} — bu SMS silinsin? Geri qaytarmaq olmur.`))return;
- const m=$("smsmsg");m.className="hint";m.textContent="silinir...";document.querySelectorAll(".del").forEach(x=>x.disabled=true);
+ const m=$("smsmsg");m.className="hint";m.textContent="silinir...";smsBusy=true;document.querySelectorAll(".del").forEach(x=>x.disabled=true);
  try{const r=await post("/api/sms/delete",{messages:l});showSms(r.messages);
  m.className=r.failed?"err":"hint";m.textContent=r.failed?r.failed+" SMS silinmədi":"silindi";}
- catch(e){m.className="err";m.textContent=e.message;document.querySelectorAll(".del").forEach(x=>x.disabled=false);}}
-function showSms(l){const b=$("sms");smsList=l;const D=$("delall");D.disabled=false;D.style.display=l.length?"inline-block":"none";
+ catch(e){m.className="err";m.textContent=e.message;}
+ document.querySelectorAll(".del").forEach(x=>x.disabled=false);smsBusy=false;}
+function showSms(l){const b=$("sms");if(l&&smsList&&JSON.stringify(l)===JSON.stringify(smsList))return;smsList=l;l=l||[];const D=$("delall");D.disabled=false;D.style.display=l.length?"inline-block":"none";
  if(!l.length){b.className="hint";b.textContent="SMS yoxdur";return;}b.className="";
  b.innerHTML=l.map((s,i)=>`<div class="msg"><div class="meta"><span>${esc(s.sender)}</span><span>${esc(s.time)}<button class="del" onclick="delSms(${i})">Sil</button></span></div>${esc(s.text)}</div>`).join("");}
 async function sendSms(){const m=$("smsmsg");m.className="hint";m.textContent="göndərilir...";
  try{await post("/api/sms/send",{number:$("num").value.trim(),text:$("txt").value});m.textContent="göndərildi";$("txt").value="";}catch(e){m.className="err";m.textContent=e.message;}}
 async function ussd(){const o=$("ussdout");o.textContent="Sorğu göndərildi, cavab gözlənilir. Cavab SMS ilə gəlirsə, 1 dəqiqəyə qədər çəkə bilər...";try{o.textContent=await post("/api/ussd",{code:$("code").value.trim()});}catch(e){o.textContent=e.message;}}
 async function setApn(){try{await post("/api/apn",{apn:$("apn").value.trim()});$("netout").textContent="APN yazıldı";}catch(e){$("netout").textContent=e.message;}}
-async function loadNet(){try{const d=await get("/api/net");$("conns").innerHTML=d.connections.map(n=>`<option>${esc(n)}</option>`).join("")||'<option value="">— bağlantı yoxdur —</option>';
- $("netout").textContent=`Attach: ${d.attached?"var":"yox"}  Aktiv: ${d.active?"var":"yox"}  APN: ${d.apn||"-"}`;}catch(e){$("netout").textContent=e.message;}}
+let connHtml="";
+async function loadNet(){try{const d=await get("/api/net");const h=d.connections.map(n=>`<option>${esc(n)}</option>`).join("")||'<option value="">— bağlantı yoxdur —</option>';
+ if(h!==connHtml){connHtml=h;$("conns").innerHTML=h;}
+ $("netstat").textContent=`Şəbəkəyə qoşulub: ${d.attached?"hə":"yox"} · İnternet aktivdir: ${d.active?"hə":"yox"} · APN: ${d.apn||"-"}`;}catch(e){if(!$("netstat").textContent)$("netstat").textContent=e.message;}}
 async function netConnect(){try{$("netout").textContent=await post("/api/net/connect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function netDisc(){try{$("netout").textContent=await post("/api/net/disconnect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function atrun(){const o=$("atout");o.textContent="...";try{o.textContent=await post("/api/at",{cmd:$("at").value});}catch(e){o.textContent=e.message;}}
@@ -188,25 +190,26 @@ function showRadio(d){$("radio").className=$("traffic").className="";
  const t=d.traffic;$("traffic").innerHTML=t?rows([["Yüklənən",sz(t.down)],["Göndərilən",sz(t.up)],["Müddət",dur(t.time)],["Son seans",sz(t.last_down)+" / "+sz(t.last_up)]]):"Modem trafik məlumatı vermir";}
 async function act(id,wait,f,done){const m=$(id);m.className="hint";m.textContent=wait;try{const r=await f();m.textContent=done||"";return r;}
  catch(e){m.className="err";m.textContent=e.message;}}
-async function loadRadio(){const d=await act("radiomsg","oxunur...",()=>get("/api/radio"));if(d)showRadio(d);}
+let radioOk=false;
+async function loadRadio(){try{showRadio(await get("/api/radio"));radioOk=true;}catch(e){if(!radioOk)$("radio").textContent=e.message;}}
 async function setMode(x){const d=await act("radiomsg","rejim dəyişir...",()=>post("/api/radio/mode",{mode:x}),"Dəyişdi. Şəbəkəyə yenidən qoşulmaq 10-30 saniyə çəkə bilər.");if(d)showRadio(d);}
 async function clearTraffic(){if(!confirm("Trafik sayğacı sıfırlansın?"))return;const d=await act("radiomsg","...",()=>post("/api/traffic/clear"),"sıfırlandı");if(d)showRadio(d);}
 let book=[];
 function showContacts(l){if(!l)return;book=l;const c=$("contacts");c.className=l.length?"":"hint";
  c.innerHTML=l.length?l.map((x,i)=>`<div class="msg"><div class="meta" style="margin:0"><span><b>${esc(x.name)||"—"}</b> · ${esc(x.number)}</span><button class="del" onclick="delContact(${i})">Sil</button></div></div>`).join(""):"SIM-də kontakt yoxdur";}
-async function loadContacts(){showContacts(await act("contactmsg","oxunur...",()=>get("/api/contacts")));}
+async function loadContacts(){showContacts(await act("contactmsg",book.length?"":"oxunur...",()=>get("/api/contacts")));}
 async function addContact(){const l=await act("contactmsg","yazılır...",()=>post("/api/contacts/add",{name:$("cname").value,number:$("cnum").value}),"əlavə olundu");if(l){showContacts(l);$("cname").value=$("cnum").value="";}}
 async function delContact(i){if(!confirm(`${book[i].name} SIM-dən silinsin?`))return;showContacts(await act("contactmsg","silinir...",()=>post("/api/contacts/delete",{item:book[i]}),"silindi"));}
 async function rejectCall(){try{await post("/api/call/reject");$("callbar").style.display="none";}catch(e){st(e.message,1);}}
 let evId=-1;
 function showEvents(d){const b=$("callbar");b.style.display=d.call?"flex":"none";$("callnum").textContent=d.call?"📞 Gələn zəng: "+d.call:"";
- if(d.event_id===evId)return;const first=evId<0;evId=d.event_id;if(!d.events.length)return;$("events").className="";
+ if(d.event_id===evId)return;evId=d.event_id;if(!d.events.length)return;$("events").className="";
  $("events").innerHTML=d.events.slice().reverse().map(e=>`<div class="msg"><div class="meta"><span>${esc(e.who)}</span><span>${e.time}</span></div>${esc(e.text)}</div>`).join("");
- if(!first&&d.events[d.events.length-1].kind==="sms")loadSms();}
-let fwd=[];
+}
+let fwd=[],fwdSeq=-1;
 function drawForward(){$("forward").className="";$("forward").innerHTML=fwd.map((f,i)=>`<div class="row" style="align-items:center"><span>${esc(f.text)}</span><span><b>${f.active===null?"oxunmadı":f.active?"→ "+esc(f.number):"söndürülüb"}</b>
  <button class="sec" onclick="setForward(${i},1)">Yönləndir</button>${f.active?` <button class="del" onclick="setForward(${i},0)">Söndür</button>`:""}</span></div>`).join("");}
-async function loadForward(){const o=await act("forward","operatordan soruşulur, 1 dəqiqəyə qədər çəkə bilər...",()=>get("/api/forward"));if(o){fwd=o;drawForward();}}
+async function loadForward(){if(fwdSeq===seq)return;fwdSeq=seq;const o=await act("forward","operatordan soruşulur, 1 dəqiqəyə qədər çəkə bilər...",()=>get("/api/forward"));if(o){fwd=o;drawForward();}else fwdSeq=-1;}
 async function setForward(i,on){let n="";if(on){n=prompt(fwd[i].text+" hansı nömrəyə yönlənsin?","+994");if(!n)return;
  if(!confirm(fwd[i].text+" → "+n+". Bu nömrəyə gələn zənglər ora gedəcək. Davam edilsin?"))return;}
  st("yönləndirmə dəyişir...");try{fwd[i]=await post("/api/forward/set",{reason:fwd[i].reason,number:n});st("hazır");drawForward();}catch(e){st(e.message,1);}}
@@ -221,16 +224,20 @@ async function stkRun(p,b){if(stkBusy)return;stkBusy=true;const c=$("stk");c.tex
  catch(e){c.innerHTML=`<span class="err">${esc(e.message)}</span>`;}stkBusy=false;}
 function stkAns(a,d){stkRun("answer",{cmd:stkS.cmd,idx:stkS.idx,action:a,data:d===undefined?"":d});}
 async function stkClose(){try{$("stk").textContent=await post("/api/stk/close");}catch(e){$("stk").textContent=e.message;}}
-let seq=-1,linked=false,quiet=false;
+let smsId=-1,seq=-1,linked=false,quiet=false;
 const EMPTY={mode:"qoşulmayıb",model:"—",imei:"—",firmware:"—",hardware:"—",sim:"—",operator:"—",network:"—",signal:"—",lock:"—"};
-async function poll(){try{const d=await get("/api/link");showEvents(d);if(d.stk&&!stkBusy)stkRun("next");
+async function poll(){try{const d=await get("/api/link");showEvents(d);if(d.connected&&!smsBusy&&d.sms_id!==smsId){smsId=d.sms_id;if(smsList)loadSms();}if(d.stk&&!stkBusy)stkRun("next");
  if(d.seq!==seq){const first=seq<0;seq=d.seq;linked=d.connected;refreshPorts();
-  if(linked){show(d.snapshot);st("qoşuldu");loadSms();setTimeout(quietLoad,8000);}
-  else if(!first){show(EMPTY);showSms([]);}}
+  if(linked){show(d.snapshot);st("qoşuldu");radioOk=false;loadSms();enter();setTimeout(quietLoad,8000);}
+  else if(!first){show(EMPTY);showSms(null);$("netstat").textContent="";stkS=null;$("stk").textContent="Modem qoşulu deyil";}}
  if(!linked)st(d.note||"modem axtarılır...",d.note);}catch(e){st("proqramla əlaqə yoxdur",1);}
  setTimeout(poll,2000);}
 async function quietLoad(){if(!linked||quiet)return;quiet=true;const s=seq;try{const d=await get("/api/status");if(s===seq)show(d);}catch(e){}quiet=false;}
-setInterval(()=>{if(document.querySelector(".panel").classList.contains("on"))quietLoad();},20000);
+// açılan bölmə dərhal, canlı bölmələr 5 saniyədən bir özü yenilənir
+function enter(){if(!linked)return;({0:quietLoad,1:loadSms,3:loadNet,4:loadRadio,5:loadContacts,6:loadForward,7:()=>{if(!stkS)stkRun("open");}}[cur]||(()=>{}))();}
+let liveBusy=false;
+setInterval(async()=>{if(!linked||liveBusy)return;const f={0:quietLoad,3:loadNet,4:loadRadio}[cur];if(!f)return;liveBusy=true;await f();liveBusy=false;},5000);
+setInterval(refreshPorts,10000);
 refreshPorts();poll();
 </script></body></html>"""
 
