@@ -7,7 +7,8 @@ import serial
 import serial.tools.list_ports
 
 # Son cavabdan sonra ^RSSI kimi kənar bildirişlər gələ bilər; onlar cavaba aid deyil
-FINAL = re.compile(r"(?:^|\n)(OK|ERROR|\+CM[ES] ERROR:[^\n]*|COMMAND NOT SUPPORT)(?:\n+\^[^\n]*)*\s*$")
+FINAL = re.compile(r"(?:^|\n)(OK|ERROR|\+CM[ES] ERROR:[^\n]*|COMMAND NOT SUPPORT)(?:\n+(?:\^|\+CUSD:|\+CMTI:)[^\n]*)*\s*$")
+CUSD_LINE = re.compile(r"\+CUSD:[^\n]*")
 
 
 def list_ports() -> list[tuple[str, str]]:
@@ -18,6 +19,7 @@ class ATModem:
     def __init__(self, port: str, baudrate: int = 115200):
         self.ser = serial.Serial(port, baudrate, timeout=0.1, write_timeout=3)
         self.lock = threading.RLock()
+        self.cusd: list[str] = []      # başqa əmrin arasında gələn USSD cavabları
 
     def read_until(self, pattern: re.Pattern, timeout: float) -> str:
         """Nümunə (məs. OK/ERROR) görünənə və ya vaxt bitənə qədər oxu."""
@@ -32,9 +34,12 @@ class ATModem:
 
     def send(self, cmd: str, timeout: float = 3.0) -> str:
         with self.lock:
+            waiting = self.ser.read(self.ser.in_waiting) if self.ser.in_waiting else b""
+            self.cusd += CUSD_LINE.findall(waiting.decode(errors="replace").replace("\r", "\n"))
             self.ser.reset_input_buffer()
             self.ser.write((cmd + "\r").encode())
             text = self.read_until(FINAL, timeout)
+            self.cusd = (self.cusd + CUSD_LINE.findall(text))[-20:]
             end = FINAL.search(text)
             return text[:end.end(1)].strip() if end else text
 

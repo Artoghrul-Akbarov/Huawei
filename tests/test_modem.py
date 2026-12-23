@@ -63,3 +63,47 @@ def test_sms(m):
 def test_ussd(m):
     assert ms.ussd(m, "*100#") == "Balans: 5 azn"
     assert ms.unpack7(ms.pack7("*100#")) == "*100#"
+
+
+ACK_TEXT = "Sorğunuz qeydə alındı"
+
+
+def follow(monkeypatch, sms=None, cusd=None, full=False, first=ACK_TEXT):
+    """Əvvəl təsdiq, sonra ikinci cavab (USSD və ya SMS)."""
+    class F(FakeSerial):
+        lists = 0
+        def write(self, b):
+            c = b.decode().strip("\r")
+            if c.startswith("AT+CUSD"):
+                self.buf += f'\r\nOK\r\n\r\n+CUSD: 0,"{ms.enc(first)}",72\r\n'.encode()
+            elif c.startswith("AT+CMGL"):
+                self.lists += 1
+                super().write(b)
+                if self.lists == 3 and sms:
+                    new = f'+CMGL: 1,"REC UNREAD","{ms.enc("Operator")}",,"26/12/23,23:20:00+16"\r\n{ms.enc(sms)}\r\n'
+                    self.buf = self.buf[:-6] + new.encode() + b"\r\nOK\r\n"
+                if self.lists == 2 and cusd:
+                    self.buf += f'\r\n+CUSD: 0,"{ms.enc(cusd)}",72\r\n'.encode()
+            elif c == "AT+CPMS?":
+                n = 20 if full else 3
+                self.buf += (f'\r\n+CPMS: "SM",{n},20,"SM",{n},20,"SM",{n},20\r\n\r\nOK\r\n').encode()
+            else:
+                super().write(b)
+    monkeypatch.setattr(engine.serial, "Serial", F)
+    return ms.ussd(engine.ATModem("X"), "*100#", wait=1.2, step=0.1)
+
+
+def test_ussd_follow_up(monkeypatch):
+    r = follow(monkeypatch, sms="Balans 7.40 AZN")
+    assert r == f"{ACK_TEXT}\n\nSMS · Operator:\nBalans 7.40 AZN"       # köhnə SMS göstərilmir
+    assert follow(monkeypatch, cusd="Balans 3 AZN") == f"{ACK_TEXT}\n\nBalans 3 AZN"
+    assert "SMS bölməsində" in follow(monkeypatch)
+    assert "yaddaşı doludur" in follow(monkeypatch, full=True)
+    assert follow(monkeypatch, first="Balans: 5 AZN, 10 SMS") == "Balans: 5 AZN, 10 SMS"
+
+
+def test_ack():
+    for t in ("Sorgunuz qeyde alindi", "SORĞUNUZ QEYDƏ ALINDI", "Müraciətiniz qəbul olundu", "Ваш запрос принят"):
+        assert ms.is_ack(t)
+    for t in ("Balansiniz 5.20 AZN", "Sorğu: balans 4 AZN"):
+        assert not ms.is_ack(t)

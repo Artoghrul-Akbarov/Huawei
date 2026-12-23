@@ -137,7 +137,7 @@ function showSms(l){const b=$("sms");smsList=l;const D=$("delall");D.disabled=fa
  b.innerHTML=l.map((s,i)=>`<div class="msg"><div class="meta"><span>${esc(s.sender)}</span><span>${esc(s.time)}<button class="del" onclick="delSms(${i})">Sil</button></span></div>${esc(s.text)}</div>`).join("");}
 async function sendSms(){const m=$("smsmsg");m.className="hint";m.textContent="göndərilir...";
  try{await post("/api/sms/send",{number:$("num").value.trim(),text:$("txt").value});m.textContent="göndərildi";$("txt").value="";}catch(e){m.className="err";m.textContent=e.message;}}
-async function ussd(){const o=$("ussdout");o.textContent="sorğu...";try{o.textContent=await post("/api/ussd",{code:$("code").value.trim()});}catch(e){o.textContent=e.message;}}
+async function ussd(){const o=$("ussdout");o.textContent="Sorğu göndərildi, cavab gözlənilir. Cavab SMS ilə gəlirsə, 1 dəqiqəyə qədər çəkə bilər...";try{o.textContent=await post("/api/ussd",{code:$("code").value.trim()});}catch(e){o.textContent=e.message;}}
 async function setApn(){try{await post("/api/apn",{apn:$("apn").value.trim()});$("netout").textContent="APN yazıldı";}catch(e){$("netout").textContent=e.message;}}
 async function loadNet(){try{const d=await get("/api/net");$("conns").innerHTML=d.connections.map(n=>`<option>${esc(n)}</option>`).join("")||'<option value="">— bağlantı yoxdur —</option>';
  $("netout").textContent=`Attach: ${d.attached?"var":"yox"}  Aktiv: ${d.active?"var":"yox"}  APN: ${d.apn||"-"}`;}catch(e){$("netout").textContent=e.message;}}

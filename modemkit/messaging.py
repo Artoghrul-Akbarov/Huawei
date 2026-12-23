@@ -1,6 +1,7 @@
 """SMS oxu/göndər (mətn rejimi, UCS2) və USSD sorğuları."""
 from __future__ import annotations
 import re
+import time
 from .engine import ATModem, FINAL
 
 HEX = re.compile(r"(?:[0-9A-Fa-f]{2})+")
@@ -32,6 +33,8 @@ def read_sms(m: ATModem) -> list[dict]:
     conv = dec if ucs2 else (lambda s: s)
     out: list[dict] = []
     for line in raw.splitlines()[:-1]:
+        if line.startswith(("+CUSD:", "+CMTI:")):
+            continue
         h = re.match(r'\+CMGL:\s*(\d+),"([^"]*)","([^"]*)",[^,]*,"([^"]*)"', line)
         if h:
             out.append({"index": int(h[1]), "state": h[2], "sender": conv(h[3]),
@@ -89,20 +92,80 @@ def unpack7(h: str) -> str:
     return "".join(chr((n >> (7 * i)) & 0x7F) for i in range(len(b) * 8 // 7)).rstrip("\r\0")
 
 
-def ussd(m: ATModem, code: str) -> str:
+CUSD = re.compile(r'\+CUSD:\s*\d+(?:,"([^"]*)"(?:,(\d+))?)?')
+CUSD_LINE = re.compile(r"\+CUSD:[^\n]*\n")
+PLAIN = str.maketrans("əıİğöüşçƏIĞÖÜŞÇ", "eiigouscEIGOUSC")
+# "Sorğunuz qeydə alındı" tipli cavab: əsl nəticə sonra, ikinci cavabla və ya SMS ilə gəlir
+ACK = re.compile(r"qeyde al|qebul|sorgu|gozle|sms (ile|vasite)|request|accepted|please wait|запрос|заявк|ожида")
+AMOUNT = re.compile(r"\d\s*(azn|man|₼|qepik|qep)")
+
+
+def _cusd_text(match) -> str:
+    body, dcs = match[1] or "", int(match[2] or 15)
+    if not HEX.fullmatch(body):
+        return body
+    # UCS2 rejimində 7-bit mətn də 00xx şəklində gələ bilər
+    return dec(body) if dcs & 0x0C == 8 or (len(body) % 4 == 0 and body.startswith("00")) else unpack7(body)
+
+
+def is_ack(text: str) -> bool:
+    t = text.translate(PLAIN).lower()
+    return bool(ACK.search(t)) and not AMOUNT.search(t)
+
+
+def _storage_full(m: ATModem) -> bool:
+    """Gələn SMS-lərin yaddaşı doludursa, yeni SMS qəbul olunmur."""
+    n = re.findall(r'"\w+",(\d+),(\d+)', m.value("AT+CPMS?"))
+    return bool(n) and int(n[-1][1]) > 0 and int(n[-1][0]) >= int(n[-1][1])
+
+
+def _follow_up(m: ATModem, before: list[dict], wait: float, step: float) -> list[str]:
+    """İkinci USSD cavabını və ya yeni SMS-i gözlə."""
+    key = lambda s: (s["index"], s["sender"], s["time"], s["text"])
+    old, found, sms = {key(s) for s in before}, [], []
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        had = bool(sms)
+        raw = m.read_until(CUSD_LINE, step)
+        try:
+            now = read_sms(m)
+        except RuntimeError:             # SIM bir anlıq məşğul ola bilər
+            now = []
+        lines, m.cusd = [raw, *m.cusd], []
+        for x in CUSD.finditer("\n".join(lines)):
+            if t := _cusd_text(x):
+                found.append(t)
+        sms = [s for s in now if key(s) not in old] or sms
+        # SMS bir neçə hissəli ola bilər: birincidən sonra bir dəfə də yoxla
+        if had or any(not is_ack(t) for t in found):
+            break
+    return found + [f"SMS · {s['sender']}:\n{s['text']}" for s in sms]
+
+
+def ussd(m: ATModem, code: str, wait: float = 40, step: float = 3) -> str:
     if not re.fullmatch(r"[*#0-9]+", code):
         raise ValueError("USSD kodu yalnız * # və rəqəmlərdən ibarət olmalıdır")
-    done = re.compile(r'\+CUSD:[^\n]*\n|ERROR')
+    done = re.compile(r"\+CUSD:[^\n]*\n|ERROR")
     with m.lock:
+        try:
+            before = read_sms(m)         # sonra gələn SMS-i köhnələrdən ayırmaq üçün
+        except RuntimeError:
+            before = None
         m.send('AT+CSCS="GSM"')
         # Bir çox Huawei modem kodu 7-bit qablaşdırılmış hex kimi gözləyir.
         for form in (pack7(code), code):
             m.ser.reset_input_buffer()
+            m.cusd = []
             m.ser.write(f'AT+CUSD=1,"{form}",15\r'.encode())
-            r = re.search(r'\+CUSD:\s*\d+(?:,"([^"]*)"(?:,(\d+))?)?', m.read_until(done, 20))
+            r = CUSD.search(m.read_until(done, 20))
             if r and r[1]:
-                body, dcs = r[1], int(r[2] or 15)
-                if not HEX.fullmatch(body):
-                    return body
-                return dec(body) if dcs & 0x0C == 8 else unpack7(body)
+                first = _cusd_text(r)
+                if before is None or not is_ack(first):
+                    return first
+                more = _follow_up(m, before, wait, step)
+                if not more:
+                    more = ["SMS yaddaşı doludur, ona görə cavab gələ bilmir. SMS bölməsində köhnə "
+                            "mesajları silib yenidən yoxlayın." if _storage_full(m) else
+                            "Davamı hələ gəlməyib. Bir az sonra SMS bölməsində \"Yenilə\" basın."]
+                return "\n\n".join([first, *more])
     raise RuntimeError("Operatordan cavab gəlmədi")
