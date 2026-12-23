@@ -11,12 +11,15 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from .device import Manager, ports
-from . import connection
-from .telegram import Service
+from . import connection, extras, stk
+from .monitor import Monitor
+from .telegram import CONFIG, Service
 
 MGR = Manager()   # bütün proqram üçün bir modem
 BOT = Service(MGR)
-READS = {"/api/ports", "/api/link", "/api/status", "/api/sms", "/api/net", "/api/bot"}   # qalan hər şey yalnız POST
+MON = Monitor(MGR, BOT.notify, CONFIG.parent / "seen.json")
+READS = {"/api/ports", "/api/link", "/api/status", "/api/sms", "/api/net", "/api/bot",
+         "/api/radio", "/api/contacts", "/api/forward"}   # qalan hər şey yalnız POST
 
 PAGE = """<!doctype html><html lang="az"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Modem Paneli</title><style>
@@ -38,7 +41,9 @@ button.del{background:#3a1d2a;color:#ff9a9a}button.del:hover{background:#5a2636}
 .row:last-child{border:0}.row b{color:#fff;text-align:right;word-break:break-all}
 .sig{display:flex;gap:4px;align-items:flex-end;height:26px}.sig i{width:7px;background:#28395c;border-radius:2px}.sig i.on{background:#39d98a}
 .lock-on{color:#ffb020}.lock-off{color:#39d98a}
-.send{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.send .t{flex:1;min-width:180px}textarea{font-family:Consolas,monospace;resize:vertical}
+.send{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}#callbar{display:none;margin-bottom:14px;border-color:#39d98a;justify-content:space-between;align-items:center;gap:10px}
+label{font-size:14px;display:flex;gap:6px;align-items:center}#stk .send button{text-align:left}
+.send .t{flex:1;min-width:180px}textarea{font-family:Consolas,monospace;resize:vertical}
 #simhint{display:none;margin-top:14px;border-color:#ffb020;color:#ffd48a;font-size:14px}
 .msg{background:#111a2e;border:1px solid #1e2b45;border-radius:12px;padding:12px;margin-bottom:8px}
 .msg .meta{font-size:12px;color:#8aa0c0;display:flex;justify-content:space-between;margin-bottom:6px}
@@ -52,7 +57,10 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="tabs">
 <button class="on" onclick="tab(0,this)">Cihaz</button><button onclick="tab(1,this)">SMS</button>
 <button onclick="tab(2,this)">USSD / Balans</button><button onclick="tab(3,this)">İnternet</button>
-<button onclick="tab(4,this)">AT konsol</button><button onclick="tab(5,this);loadBot()">Telegram</button></div>
+<button onclick="tab(4,this);loadRadio()">Şəbəkə</button><button onclick="tab(5,this);loadContacts()">Kontaktlar</button>
+<button onclick="tab(6,this)">Zənglər</button><button onclick="tab(7,this)">SIM menyusu</button>
+<button onclick="tab(8,this)">AT konsol</button><button onclick="tab(9,this);loadBot()">Telegram</button></div>
+<div class="card" id="callbar"><span id="callnum"></span><button class="del" onclick="rejectCall()">Rədd et</button></div>
 
 <div class="panel on">
 <div class="grid">
@@ -87,6 +95,29 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <button onclick="netConnect()">Qoşul</button><button class="sec" onclick="netDisc()">Kəs</button></div>
 <pre id="netout">Qeyd: faktiki internet qoşulması Windows-dakı bir şəbəkə bağlantısını (və ya Mobile Partner) tələb edir.</pre></div>
 
+<div class="panel"><h2 class="sec">Şəbəkə <button class="sec" onclick="loadRadio()">Yenilə</button></h2>
+<div class="grid"><div class="card"><h2>Siqnal</h2><div id="radio" class="hint">—</div></div>
+<div class="card"><h2>Trafik (modemin sayğacı)</h2><div id="traffic" class="hint">—</div>
+<div class="send"><button class="sec" onclick="clearTraffic()">Sıfırla</button></div></div></div>
+<div class="send"><button class="sec" onclick="setMode('auto')">Avtomatik</button><button class="sec" onclick="setMode('3g')">Yalnız 3G</button>
+<button class="sec" onclick="setMode('2g')">Yalnız 2G</button></div><div id="radiomsg" class="hint"></div></div>
+
+<div class="panel"><h2 class="sec">SIM kontaktları <button class="sec" onclick="loadContacts()">Yenilə</button></h2>
+<div id="contacts" class="hint">—</div>
+<div class="send"><input id="cname" class="t" maxlength="20" placeholder="Ad"><input id="cnum" placeholder="+994501234567" size="16">
+<button onclick="addContact()">Əlavə et</button></div><div id="contactmsg" class="hint"></div></div>
+
+<div class="panel"><h2 class="sec">Hadisələr</h2>
+<div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri). Zəng edən nömrə görünür, danışmaq mümkün deyil.</div>
+<div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div>
+<h2 class="sec" style="margin-top:18px">Zəng yönləndirmə <button class="sec" onclick="loadForward()">Operatordan soruş</button></h2>
+<div id="forward" class="hint">Bu nömrəyə gələn zənglər başqa nömrəyə keçirilə bilər. Yönlənən zəng üçün operator pul tuta bilər.</div></div>
+
+<div class="panel"><h2 class="sec">SIM menyusu <button class="sec" onclick="stkRun('open')">Aç</button>
+<button class="sec" onclick="stkClose()">Söndür</button></h2>
+<div class="hint">Sınaq funksiyasıdır. Bəzi bəndlər ödənişli xidmət qoşa bilər. PIN sorğusu görünür, amma PIN göndərmək hələ bağlıdır.</div>
+<div class="card" id="stk" style="margin-top:10px">Başlamaq üçün "Aç" basın.</div></div>
+
 <div class="panel"><h2 class="sec">AT konsol <span class="hint">(təhlükəli əmrlər bağlıdır)</span></h2>
 <div class="hint">Bir neçə əmri birdən yaza bilərsiniz, ardıcıl göndəriləcək. Enter göndərir, Shift+Enter yeni sətir açır.</div>
 <div class="send"><textarea id="at" class="t" rows="3" spellcheck="false" placeholder="AT əmri" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();atrun();}">ATI</textarea><button onclick="atrun()">Göndər</button></div>
@@ -96,6 +127,8 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="hint">Token-i @BotFather-dan, chat id-ni @userinfobot-dan alın. Bot yalnız bu chat id-yə cavab verir və proqram açıq olanda işləyir. Token bu kompüterdə saxlanır.</div>
 <div class="send"><input id="bottok" class="t" type="password" autocomplete="off" placeholder="Bot token"><input id="botid" placeholder="Chat id" size="14">
 <button onclick="botOn()">İşə sal</button><button class="sec" onclick="botOff()">Söndür və sil</button></div>
+<div class="send"><label><input type="checkbox" id="optnotify" onchange="botOpt()"> Yeni SMS və zəngləri avtomatik göndər</label>
+<label><input type="checkbox" id="optmask" onchange="botOpt()"> Təsdiq kodlarını gizlət (••••)</label></div>
 <pre id="botout">—</pre></div>
 </main>
 <script>
@@ -115,7 +148,7 @@ function show(d){if(d.balance){if(!codeEdited)$("code").value=d.balance.code;$("
  const bar=$("sigbar");bar.innerHTML="";for(let i=0;i<5;i++){const x=document.createElement("i");x.style.height=(8+i*4)+"px";if(i<(d.signal_level||0))x.className="on";bar.appendChild(x);}
  $("unlockbtn").style.display=d.locked?"inline-block":"none";$("combtn").style.display=d.kind==="HiLink"?"inline-block":"none";}
 async function toCom(){st("keçirilir, 1 dəqiqəyə qədər çəkə bilər...");try{show(await post("/api/to-com"));st("qoşuldu");}catch(e){st(e.message,1);}}
-function botShow(d){$("botout").textContent="Vəziyyət: "+d.state;}
+function botShow(d){$("optnotify").checked=d.notify;$("optmask").checked=d.mask;$("botout").textContent="Vəziyyət: "+d.state;}
 async function loadBot(){try{botShow(await get("/api/bot"));}catch(e){$("botout").textContent=e.message;}}
 async function botOn(){try{botShow(await post("/api/bot/start",{token:$("bottok").value,allowed:$("botid").value}));$("bottok").value="";setTimeout(loadBot,3000);}catch(e){$("botout").textContent=e.message;}}
 async function botOff(){try{botShow(await post("/api/bot/remove"));}catch(e){$("botout").textContent=e.message;}}
@@ -146,9 +179,51 @@ async function loadNet(){try{const d=await get("/api/net");$("conns").innerHTML=
 async function netConnect(){try{$("netout").textContent=await post("/api/net/connect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function netDisc(){try{$("netout").textContent=await post("/api/net/disconnect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function atrun(){const o=$("atout");o.textContent="...";try{o.textContent=await post("/api/at",{cmd:$("at").value});}catch(e){o.textContent=e.message;}}
+async function botOpt(){try{botShow(await post("/api/bot/options",{notify:$("optnotify").checked,mask:$("optmask").checked}));}catch(e){$("botout").textContent=e.message;}}
+function rows(l){return l.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><b>${esc(String(b))}</b></div>`).join("");}
+function sz(n){for(const u of ["B","KB","MB"]){if(n<1024)return n.toFixed(u==="B"?0:1)+" "+u;n/=1024;}return n.toFixed(2)+" GB";}
+function dur(s){return Math.floor(s/3600)+" saat "+Math.floor(s%3600/60)+" dəq";}
+function showRadio(d){$("radio").className=$("traffic").className="";
+ $("radio").innerHTML=rows([["Texnologiya",d.tech],["Rejim",d.mode_text],...d.signal,["Baza stansiyası",d.cell]]);
+ const t=d.traffic;$("traffic").innerHTML=t?rows([["Yüklənən",sz(t.down)],["Göndərilən",sz(t.up)],["Müddət",dur(t.time)],["Son seans",sz(t.last_down)+" / "+sz(t.last_up)]]):"Modem trafik məlumatı vermir";}
+async function act(id,wait,f,done){const m=$(id);m.className="hint";m.textContent=wait;try{const r=await f();m.textContent=done||"";return r;}
+ catch(e){m.className="err";m.textContent=e.message;}}
+async function loadRadio(){const d=await act("radiomsg","oxunur...",()=>get("/api/radio"));if(d)showRadio(d);}
+async function setMode(x){const d=await act("radiomsg","rejim dəyişir...",()=>post("/api/radio/mode",{mode:x}),"Dəyişdi. Şəbəkəyə yenidən qoşulmaq 10-30 saniyə çəkə bilər.");if(d)showRadio(d);}
+async function clearTraffic(){if(!confirm("Trafik sayğacı sıfırlansın?"))return;const d=await act("radiomsg","...",()=>post("/api/traffic/clear"),"sıfırlandı");if(d)showRadio(d);}
+let book=[];
+function showContacts(l){if(!l)return;book=l;const c=$("contacts");c.className=l.length?"":"hint";
+ c.innerHTML=l.length?l.map((x,i)=>`<div class="msg"><div class="meta" style="margin:0"><span><b>${esc(x.name)||"—"}</b> · ${esc(x.number)}</span><button class="del" onclick="delContact(${i})">Sil</button></div></div>`).join(""):"SIM-də kontakt yoxdur";}
+async function loadContacts(){showContacts(await act("contactmsg","oxunur...",()=>get("/api/contacts")));}
+async function addContact(){const l=await act("contactmsg","yazılır...",()=>post("/api/contacts/add",{name:$("cname").value,number:$("cnum").value}),"əlavə olundu");if(l){showContacts(l);$("cname").value=$("cnum").value="";}}
+async function delContact(i){if(!confirm(`${book[i].name} SIM-dən silinsin?`))return;showContacts(await act("contactmsg","silinir...",()=>post("/api/contacts/delete",{item:book[i]}),"silindi"));}
+async function rejectCall(){try{await post("/api/call/reject");$("callbar").style.display="none";}catch(e){st(e.message,1);}}
+let evId=-1;
+function showEvents(d){const b=$("callbar");b.style.display=d.call?"flex":"none";$("callnum").textContent=d.call?"📞 Gələn zəng: "+d.call:"";
+ if(d.event_id===evId)return;const first=evId<0;evId=d.event_id;if(!d.events.length)return;$("events").className="";
+ $("events").innerHTML=d.events.slice().reverse().map(e=>`<div class="msg"><div class="meta"><span>${esc(e.who)}</span><span>${e.time}</span></div>${esc(e.text)}</div>`).join("");
+ if(!first&&d.events[d.events.length-1].kind==="sms")loadSms();}
+let fwd=[];
+function drawForward(){$("forward").className="";$("forward").innerHTML=fwd.map((f,i)=>`<div class="row" style="align-items:center"><span>${esc(f.text)}</span><span><b>${f.active===null?"oxunmadı":f.active?"→ "+esc(f.number):"söndürülüb"}</b>
+ <button class="sec" onclick="setForward(${i},1)">Yönləndir</button>${f.active?` <button class="del" onclick="setForward(${i},0)">Söndür</button>`:""}</span></div>`).join("");}
+async function loadForward(){const o=await act("forward","operatordan soruşulur, 1 dəqiqəyə qədər çəkə bilər...",()=>get("/api/forward"));if(o){fwd=o;drawForward();}}
+async function setForward(i,on){let n="";if(on){n=prompt(fwd[i].text+" hansı nömrəyə yönlənsin?","+994");if(!n)return;
+ if(!confirm(fwd[i].text+" → "+n+". Bu nömrəyə gələn zənglər ora gedəcək. Davam edilsin?"))return;}
+ st("yönləndirmə dəyişir...");try{fwd[i]=await post("/api/forward/set",{reason:fwd[i].reason,number:n});st("hazır");drawForward();}catch(e){st(e.message,1);}}
+let stkS=null,stkBusy=false;
+function stkShow(s){stkS=s;const c=$("stk");const X=`<button class="del" onclick="stkAns('cancel')">Ləğv et</button>`;let h=`<b>${esc(s.title)||"SIM"}</b><div class="send">`;
+ if(s.kind==="menu")h+=s.items.map(x=>`<button class="sec" onclick="stkAns('ok',${x.id})">${esc(x.text)}</button>`).join("")+(s.cmd===0?"":X);
+ else if(s.kind==="text")h+=`<button onclick="stkAns('ok')">Davam</button>`+X;
+ else if(s.kind==="input")h+=(s.secret?`<span class="err">PIN sorğusu. Göndərmək hələ bağlıdır.</span>`:`<input id="stkin" maxlength="${s.max}"><button onclick="stkAns('ok',$('stkin').value)">Göndər</button>`)+X;
+ else if(s.kind==="call")h+=`<span>SIM zəng etmək istəyir</span>`+X;
+ else h+=`<button class="sec" onclick="stkRun('open')">Əsas menyu</button>`;c.innerHTML=h+"</div>";}
+async function stkRun(p,b){if(stkBusy)return;stkBusy=true;const c=$("stk");c.textContent="SIM cavabı gözlənilir...";try{stkShow(await post("/api/stk/"+p,b));}
+ catch(e){c.innerHTML=`<span class="err">${esc(e.message)}</span>`;}stkBusy=false;}
+function stkAns(a,d){stkRun("answer",{cmd:stkS.cmd,idx:stkS.idx,action:a,data:d===undefined?"":d});}
+async function stkClose(){try{$("stk").textContent=await post("/api/stk/close");}catch(e){$("stk").textContent=e.message;}}
 let seq=-1,linked=false,quiet=false;
 const EMPTY={mode:"qoşulmayıb",model:"—",imei:"—",firmware:"—",hardware:"—",sim:"—",operator:"—",network:"—",signal:"—",lock:"—"};
-async function poll(){try{const d=await get("/api/link");
+async function poll(){try{const d=await get("/api/link");showEvents(d);if(d.stk&&!stkBusy)stkRun("next");
  if(d.seq!==seq){const first=seq<0;seq=d.seq;linked=d.connected;refreshPorts();
   if(linked){show(d.snapshot);st("qoşuldu");loadSms();setTimeout(quietLoad,8000);}
   else if(!first){show(EMPTY);showSms([]);}}
@@ -185,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ports":
             return ports()
         if path == "/api/link":
-            return MGR.link()
+            return {**MGR.link(), **MON.state()}
         if path == "/api/connect":
             return MGR.connect(body.get("target", "auto"))
         if path == "/api/to-com":
@@ -206,6 +281,34 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.run(lambda m: m.unlock(body.get("code", "")))
         if path == "/api/apn":
             return MGR.run(lambda m: connection.set_apn(m, body.get("apn", "")) or "ok")
+        if path == "/api/radio":
+            return MGR.run(extras.radio)
+        if path == "/api/radio/mode":
+            return MGR.run(lambda m: extras.set_mode(m, body.get("mode", "")))
+        if path == "/api/traffic/clear":
+            return MGR.run(extras.clear_traffic)
+        if path == "/api/contacts":
+            return MGR.run(extras.contacts)
+        if path == "/api/contacts/add":
+            return MGR.run(lambda m: extras.add_contact(m, body.get("name", ""), body.get("number", "")))
+        if path == "/api/contacts/delete":
+            return MGR.run(lambda m: extras.delete_contact(m, body.get("item")))
+        if path == "/api/call/reject":
+            return MGR.run(extras.reject)
+        if path == "/api/forward":
+            return MGR.run(extras.forwarding)
+        if path == "/api/forward/set":
+            return MGR.run(lambda m: extras.set_forwarding(m, body.get("reason"), body.get("number", "")))
+        if path == "/api/stk/open":
+            return MGR.run(stk.open_menu)
+        if path == "/api/stk/next":
+            return MGR.run(stk.pending)
+        if path == "/api/stk/answer":
+            return MGR.run(lambda m: stk.answer(m, body.get("cmd"), body.get("idx"), body.get("action", ""), body.get("data", "")))
+        if path == "/api/stk/close":
+            return MGR.run(stk.close_menu)
+        if path == "/api/bot/options":
+            return BOT.set_options(body.get("notify"), body.get("mask"))
         if path == "/api/bot":
             return BOT.status()
         if path == "/api/bot/start":
@@ -272,6 +375,7 @@ def serve(port: int = 8700, open_browser: bool = True) -> None:
         webbrowser.open(url)
         return
     MGR.watch()
+    MON.start()
     BOT.load()
     print(f"Modem paneli: {url}  (bağlamaq üçün bu pəncərəni qapadın)")
     if open_browser:

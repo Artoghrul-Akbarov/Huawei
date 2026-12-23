@@ -7,7 +7,8 @@ import serial
 import serial.tools.list_ports
 
 # Son cavabdan sonra ^RSSI kimi kənar bildirişlər gələ bilər; onlar cavaba aid deyil
-FINAL = re.compile(r"(?:^|\n)(OK|ERROR|\+CM[ES] ERROR:[^\n]*|COMMAND NOT SUPPORT)(?:\n+(?:\^|\+CUSD:|\+CMTI:)[^\n]*)*\s*$")
+FINAL = re.compile(r"(?:^|\n)(OK|ERROR|\+CM[ES] ERROR:[^\n]*|COMMAND NOT SUPPORT)(?:\n+(?:\^|\+CUSD:|\+CMTI:|\+CLIP:|\+CRING:|\+CCWA:|RING|NO CARRIER)[^\n]*)*\s*$")
+URC = ("+CUSD:", "+CMTI:", "+CLIP:", "+CRING:", "+CCWA:", "RING", "NO CARRIER", "^")
 CUSD_LINE = re.compile(r"\+CUSD:[^\n]*")
 
 
@@ -20,6 +21,15 @@ class ATModem:
         self.ser = serial.Serial(port, baudrate, timeout=0.1, write_timeout=3)
         self.lock = threading.RLock()
         self.cusd: list[str] = []      # başqa əmrin arasında gələn USSD cavabları
+        self.stin: list[str] = []      # SIM menyusu bildirişləri
+        self.sms_flag = False          # +CMTI: yeni SMS gəlib
+        self.stk, self.stk_on = None, False
+
+    def capture(self, text: str) -> None:
+        """Modemin özündən gələn bildirişləri itirmə."""
+        self.cusd = (self.cusd + CUSD_LINE.findall(text))[-20:]
+        self.stin = (self.stin + re.findall(r"\^STIN:[^\n]*", text))[-20:]
+        self.sms_flag = self.sms_flag or "+CMTI:" in text
 
     def read_until(self, pattern: re.Pattern, timeout: float) -> str:
         """Nümunə (məs. OK/ERROR) görünənə və ya vaxt bitənə qədər oxu."""
@@ -35,11 +45,11 @@ class ATModem:
     def send(self, cmd: str, timeout: float = 3.0) -> str:
         with self.lock:
             waiting = self.ser.read(self.ser.in_waiting) if self.ser.in_waiting else b""
-            self.cusd += CUSD_LINE.findall(waiting.decode(errors="replace").replace("\r", "\n"))
+            self.capture(waiting.decode(errors="replace").replace("\r", "\n"))
             self.ser.reset_input_buffer()
             self.ser.write((cmd + "\r").encode())
             text = self.read_until(FINAL, timeout)
-            self.cusd = (self.cusd + CUSD_LINE.findall(text))[-20:]
+            self.capture(text)
             end = FINAL.search(text)
             return text[:end.end(1)].strip() if end else text
 
@@ -56,7 +66,7 @@ class ATModem:
         for line in (l.strip() for l in raw.splitlines()):
             if not line or line in ("OK", cmd):
                 continue
-            if line.startswith("^") and not (name and line.startswith(name.group(1))):
+            if line.startswith(URC) and not (name and line.startswith(name.group(1))):
                 continue
             out.append(line)
         return "\n".join(out)

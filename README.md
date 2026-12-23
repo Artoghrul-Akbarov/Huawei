@@ -26,6 +26,10 @@ olanda işləyir, yalnız həmin chat id-yə cavab verir. Token yalnız kompüte
 - messaging.py — SMS, USSD
 - connection.py — APN və internet (Windows)
 - server.py — yerli server + JSON API + brauzer paneli
+- guard.py — AT konsolunda icazəli əmrlər
+- extras.py — şəbəkə rejimi, trafik, SIM kontaktları, zənglər
+- stk.py — SIM menyusu (sınaq)
+- monitor.py — yeni SMS və zəng izləmə, Telegram bildirişi
 - window.py — paneli ayrıca pəncərədə açır (WebView2)
 - telegram.py — Telegram bot (həmin API-ni işlədir)
 - hilink.py — HiLink (22.x) modemlər üçün

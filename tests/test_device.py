@@ -235,6 +235,7 @@ def test_window(patched, monkeypatch):
     monkeypatch.setitem(sys.modules, "webview", web)
     monkeypatch.setattr(window.BOT, "load", lambda: None)
     monkeypatch.setattr(window.MGR, "watch", lambda: None)
+    monkeypatch.setattr(window.MON, "start", lambda: None)
     monkeypatch.setattr(window, "message", log.append)
     monkeypatch.setattr(window.webbrowser, "open", lambda u: log.append("brauzer"))
     monkeypatch.setattr(window, "has_webview2", lambda: True)

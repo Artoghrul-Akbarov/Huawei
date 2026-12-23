@@ -9,17 +9,11 @@ import threading
 import time
 import serial
 import serial.tools.list_ports
-from . import info, messaging
+from . import guard, info, messaging
 from .engine import ATModem
 from .hilink import HiLink, HOST
 
 HUAWEI_VID = 0x12D1
-# Konsoldan bağlı əmrlər: IMEI/NV yazan, yükləyici rejiminə salan, kod cəhdi xərcləyən
-BLOCKED = re.compile(r"\^(NVWR|NVWREX|CIMEI|INFORBU|DATALOCK|CARDLOCK|CARDUNLOCK|GODLOAD|SFM|FORMAT)"
-                     r"|\+EGMR|\+CLCK|\+CPIN\s*=|\+CPWD", re.I)
-READ_ONLY = re.compile(r"[\w^+]+\?")   # AT^CARDLOCK? kimi oxuma əmrləri təhlükəsizdir
-
-
 MAX_COMMANDS = 10
 NEXT_AT = re.compile(r"\s+(?=AT(?:[+^&]|[IZ]\b|E\d|\s|$))", re.I)
 
@@ -105,9 +99,9 @@ class SerialModem:
         for c in cmds:
             if not re.fullmatch(r"[Aa][Tt][\x20-\x7e]{0,200}", c):
                 raise ValueError(f"Əmr AT ilə başlamalıdır: {c[:40]}")
-            if BLOCKED.search(c) and not READ_ONLY.fullmatch(c):
-                raise ValueError(f"Bu əmr bağlıdır: {c[:40]}\nModemi/SIM-i korlaya və ya kod cəhdini "
-                                 "xərcləyə bilər. Heç nə göndərilmədi.")
+            if not guard.allowed(c):
+                raise ValueError(f"Bu əmr bağlıdır: {c[:40]}\nKonsol yalnız təhlükəsiz bilinən əmrləri "
+                                 "buraxır. Heç nə göndərilmədi.")
         answers = [self.m.send(c, 15) or "(cavab yoxdur)" for c in cmds]
         if len(cmds) == 1:
             return answers[0]

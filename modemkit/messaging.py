@@ -2,7 +2,7 @@
 from __future__ import annotations
 import re
 import time
-from .engine import ATModem, FINAL
+from .engine import ATModem, FINAL, URC
 
 HEX = re.compile(r"(?:[0-9A-Fa-f]{2})+")
 
@@ -33,7 +33,7 @@ def read_sms(m: ATModem) -> list[dict]:
     conv = dec if ucs2 else (lambda s: s)
     out: list[dict] = []
     for line in raw.splitlines()[:-1]:
-        if line.startswith(("+CUSD:", "+CMTI:")):
+        if line.startswith(URC[:5]) or line.strip() == "RING":
             continue
         h = re.match(r'\+CMGL:\s*(\d+),"([^"]*)","([^"]*)",[^,]*,"([^"]*)"', line)
         if h:
@@ -113,10 +113,15 @@ def is_ack(text: str) -> bool:
     return bool(ACK.search(t)) and not AMOUNT.search(t)
 
 
-def _storage_full(m: ATModem) -> bool:
-    """Gələn SMS-lərin yaddaşı doludursa, yeni SMS qəbul olunmur."""
+def storage(m: ATModem) -> tuple[int, int] | None:
+    """Gələn SMS-lərin yaddaşı: (dolu, ümumi). Dolu olanda yeni SMS qəbul olunmur."""
     n = re.findall(r'"\w+",(\d+),(\d+)', m.value("AT+CPMS?"))
-    return bool(n) and int(n[-1][1]) > 0 and int(n[-1][0]) >= int(n[-1][1])
+    return (int(n[-1][0]), int(n[-1][1])) if n else None
+
+
+def _storage_full(m: ATModem) -> bool:
+    s = storage(m)
+    return bool(s and s[1] and s[0] >= s[1])
 
 
 def _follow_up(m: ATModem, before: list[dict], wait: float, step: float) -> list[str]:
