@@ -30,7 +30,8 @@ olanda işləyir, yalnız həmin chat id-yə cavab verir. Token yalnız kompüte
 - extras.py — şəbəkə rejimi, trafik, SIM kontaktları, zənglər
 - stk.py — SIM menyusu (sınaq)
 - monitor.py — yeni SMS və zəng izləmə, Telegram bildirişi
-- window.py — paneli ayrıca pəncərədə açır (WebView2)
+- window.py — ayrıca pəncərə (WebView2) və saatın yanındakı ikon
+- autostart.py — Windows ilə başlama seçimi
 - telegram.py — Telegram bot (həmin API-ni işlədir)
 - hilink.py — HiLink (22.x) modemlər üçün
 

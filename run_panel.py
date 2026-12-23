@@ -19,4 +19,4 @@ def selftest() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(selftest() if "--selftest" in sys.argv else windowtest() if "--windowtest" in sys.argv else run())
+    sys.exit(selftest() if "--selftest" in sys.argv else windowtest() if "--windowtest" in sys.argv else run(hidden="--tray" in sys.argv))

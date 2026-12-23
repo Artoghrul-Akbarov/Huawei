@@ -230,7 +230,14 @@ def test_window(patched, monkeypatch):
     import sys
     from modemkit import window
     log, web = [], types.ModuleType("webview")
-    web.create_window = lambda title, url, **k: log.append(urllib.request.urlopen(url).status)
+    class Win:
+        events = types.SimpleNamespace(closing=type("E", (list,), {"__iadd__": lambda s, f: s.append(f) or s})())
+        hide = lambda s: log.append("gizli"); show = restore = lambda s: log.append("göstər")
+        destroy = lambda s: log.append("bağla")
+    web.create_window = lambda title, url, **k: log.append(urllib.request.urlopen(url).status) or Win()
+    monkeypatch.setattr(window.App, "tray", lambda s: setattr(s, "icon", types.SimpleNamespace(
+        notify=lambda *a: None, stop=lambda: None)))
+    monkeypatch.setattr(server, "SHOW", None)
     web.start = lambda **k: log.append(k["gui"])
     monkeypatch.setitem(sys.modules, "webview", web)
     monkeypatch.setattr(window.BOT, "load", lambda: None)
@@ -240,11 +247,26 @@ def test_window(patched, monkeypatch):
     monkeypatch.setattr(window.webbrowser, "open", lambda u: log.append("brauzer"))
     monkeypatch.setattr(window, "has_webview2", lambda: True)
     assert window.run(0) == 0 and log == [200, "edgechromium"]
+    app = window.App("http://127.0.0.1:%d/" % (lambda s: (threading.Thread(target=s.serve_forever, daemon=True).start(),
+                                                          s.server_address[1])[1])(srv := server.make_server(0)))
+    app.tray(); log.clear()
+    monkeypatch.setattr(window.threading, "Timer", lambda t, f: types.SimpleNamespace(start=f))
+    assert app.closing() is False and log == ["gizli"]             # X yalnız gizlədir
+    server.SHOW = None
+    assert not window.ask_existing(srv.server_address[1])
+    server.SHOW = app.show
+    assert window.ask_existing(srv.server_address[1]) and "göstər" in log
+    monkeypatch.setattr(window, "shutting_down", lambda: True)
+    assert app.closing() is True                                   # Windows sönərkən mane olmur
+    monkeypatch.setattr(window, "shutting_down", lambda: False)
+    app.quit(); assert app.closing() is True and log[-1] == "bağla"
+    srv.shutdown()
     log.clear()
     monkeypatch.setattr(window, "has_webview2", lambda: False)
     assert window.run(0) == 0 and log[0] == "brauzer" and "WebView2" in log[1]
     log.clear()
     monkeypatch.setattr(window, "focus_existing", lambda: False)
+    monkeypatch.setattr(window, "ask_existing", lambda p: False)
     monkeypatch.setattr(window, "make_server", lambda p: (_ for _ in ()).throw(OSError()))
     assert window.run(1) == 1 and "köhnə" in log[0]
 
@@ -296,3 +318,24 @@ def test_balance_code(patched, monkeypatch):
     bot = telegram.Bot("123:" + "a" * 30, {"1"}, mgr)
     bot.handle("1", "/balans"); bot.handle("1", "/ussd *100*#")
     assert sent == ["*111*1*7#", "*100*#"]
+
+
+def test_autostart(monkeypatch):
+    import sys
+    from modemkit import autostart
+    reg = {}
+    class Key:
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+    def query(k, n):
+        if n not in reg: raise FileNotFoundError()
+        return (reg[n], 1)
+    monkeypatch.setitem(sys.modules, "winreg", types.SimpleNamespace(
+        HKEY_CURRENT_USER=1, REG_SZ=1, OpenKey=lambda *a: Key(), CreateKey=lambda *a: Key(), QueryValueEx=query,
+        SetValueEx=lambda k, n, r, t, v: reg.__setitem__(n, v), DeleteValue=lambda k, n: reg.pop(n)))
+    monkeypatch.setattr(autostart, "supported", lambda: True)
+    autostart.refresh(); assert reg == {} and not autostart.state()["autostart"]     # seçilməyibsə, yazılmır
+    assert autostart.set_on(True)["autostart"] and reg["HuaweiModem"].endswith('" --tray')
+    reg["HuaweiModem"] = "köhnə.exe"; autostart.refresh(); assert reg["HuaweiModem"] == autostart.command()
+    assert not autostart.set_on(False)["autostart"] and reg == {}
+    autostart.set_on(False)

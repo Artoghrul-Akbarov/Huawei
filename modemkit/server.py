@@ -11,15 +11,16 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from .device import Manager, ports
-from . import connection, extras, stk
+from . import autostart, connection, extras, stk
 from .monitor import Monitor
 from .telegram import CONFIG, Service
 
 MGR = Manager()   # bütün proqram üçün bir modem
 BOT = Service(MGR)
+SHOW = None       # pəncərəni göstərən funksiya (window.py verir)
 MON = Monitor(MGR, BOT.notify, CONFIG.parent / "seen.json")
 READS = {"/api/ports", "/api/link", "/api/status", "/api/sms", "/api/net", "/api/bot",
-         "/api/radio", "/api/contacts", "/api/forward"}   # qalan hər şey yalnız POST
+         "/api/radio", "/api/contacts", "/api/forward", "/api/settings"}   # qalan hər şey yalnız POST
 
 PAGE = """<!doctype html><html lang="az"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Modem Paneli</title><style>
@@ -58,7 +59,8 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <button onclick="tab(2,this)">USSD / Balans</button><button onclick="tab(3,this)">İnternet</button>
 <button onclick="tab(4,this)">Şəbəkə</button><button onclick="tab(5,this)">Kontaktlar</button>
 <button onclick="tab(6,this)">Zənglər</button><button onclick="tab(7,this)">SIM menyusu</button>
-<button onclick="tab(8,this)">AT konsol</button><button onclick="tab(9,this);loadBot()">Telegram</button></div>
+<button onclick="tab(8,this)">AT konsol</button><button onclick="tab(9,this);loadBot()">Telegram</button>
+<button onclick="tab(10,this);loadSettings()">Ayarlar</button></div>
 <div class="card" id="callbar"><span id="callnum"></span><button class="del" onclick="rejectCall()">Rədd et</button></div>
 
 <div class="panel on">
@@ -128,6 +130,12 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="send"><label><input type="checkbox" id="optnotify" onchange="botOpt()"> Yeni SMS və zəngləri avtomatik göndər</label>
 <label><input type="checkbox" id="optmask" onchange="botOpt()"> Təsdiq kodlarını gizlət (••••)</label></div>
 <pre id="botout">—</pre></div>
+
+<div class="panel"><h2 class="sec">Ayarlar</h2>
+<div class="card"><label><input type="checkbox" id="autostart" onchange="setAuto()"> Windows başlayanda proqram da açılsın</label>
+<div class="hint" style="margin-top:8px">Seçsəniz, proqram Windows ilə birlikdə saatın yanında gizli açılır. Seçməsəniz, yalnız özünüz açanda işləyir.</div></div>
+<div class="hint" style="margin-top:12px">X basanda proqram bağlanmır, saatın yanında işləyir. Tam bağlamaq üçün həmin ikona sağ klik edib "Çıxış" seçin.</div>
+<div id="setmsg" class="hint" style="margin-top:8px"></div></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -181,6 +189,8 @@ async function loadNet(){try{const d=await get("/api/net");const h=d.connections
 async function netConnect(){try{$("netout").textContent=await post("/api/net/connect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function netDisc(){try{$("netout").textContent=await post("/api/net/disconnect",{name:$("conns").value});}catch(e){$("netout").textContent=e.message;}}
 async function atrun(){const o=$("atout");o.textContent="...";try{o.textContent=await post("/api/at",{cmd:$("at").value});}catch(e){o.textContent=e.message;}}
+async function loadSettings(){const d=await act("setmsg","",()=>get("/api/settings"));if(d){$("autostart").checked=d.autostart;$("autostart").disabled=!d.supported;}}
+async function setAuto(){const on=$("autostart").checked;const d=await act("setmsg","...",()=>post("/api/settings/autostart",{on}),on?"Seçildi: Windows ilə açılacaq":"Söndürüldü");$("autostart").checked=d?d.autostart:!on;}
 async function botOpt(){try{botShow(await post("/api/bot/options",{notify:$("optnotify").checked,mask:$("optmask").checked}));}catch(e){$("botout").textContent=e.message;}}
 function rows(l){return l.map(([a,b])=>`<div class="row"><span>${esc(a)}</span><b>${esc(String(b))}</b></div>`).join("");}
 function sz(n){for(const u of ["B","KB","MB"]){if(n<1024)return n.toFixed(u==="B"?0:1)+" "+u;n/=1024;}return n.toFixed(2)+" GB";}
@@ -288,6 +298,15 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.run(lambda m: m.unlock(body.get("code", "")))
         if path == "/api/apn":
             return MGR.run(lambda m: connection.set_apn(m, body.get("apn", "")) or "ok")
+        if path == "/api/settings":
+            return autostart.state()
+        if path == "/api/settings/autostart":
+            return autostart.set_on(bool(body.get("on")))
+        if path == "/api/window/show":
+            if not SHOW:
+                raise RuntimeError("Pəncərə yoxdur")
+            SHOW()
+            return "ok"
         if path == "/api/radio":
             return MGR.run(extras.radio)
         if path == "/api/radio/mode":
