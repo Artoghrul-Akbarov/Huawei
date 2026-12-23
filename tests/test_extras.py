@@ -1,5 +1,6 @@
 """Şəbəkə, kontaktlar, zənglər, SIM menyusu, izləmə və konsol qoruması — saxta modemlə."""
 import json
+import types
 import time
 import pytest
 from modemkit import device, engine, extras, guard, monitor, stk, telegram
@@ -269,3 +270,22 @@ def test_call_busy(phone):
     phone.modem.m.send = lambda c, t=3: "NO CARRIER" if c.startswith("ATD") else real(c, t)
     with pytest.raises(RuntimeError, match="kontur"):
         phone.run(lambda m: extras.dial(m, "+994501112233"))
+
+
+def test_voice_bridge(monkeypatch):
+    from modemkit import voice
+    # səs portları: Huawei portları seçilir, AT portu çıxarılır
+    ports = [types.SimpleNamespace(device="COM18", description="FC - PC UI (COM18)", vid=0x12D1),
+             types.SimpleNamespace(device="COM19", description="FC - PC Voice (COM19)", vid=0x12D1),
+             types.SimpleNamespace(device="COM3", description="Basqa cihaz", vid=0x1234)]
+    monkeypatch.setattr(voice.serial.tools.list_ports, "comports", lambda: ports)
+    assert [p["id"] for p in voice.voice_ports("COM18")] == ["COM19"]
+    b = voice.Bridge()
+    assert b.set_port("COM19")["port"] == "COM19"
+    st = b.status()
+    assert st["supported"] == voice.HAVE_AUDIO and st["active"] is False
+    # səs kitabxanası yoxdursa, start təhlükəsiz dayanır
+    monkeypatch.setattr(voice, "HAVE_AUDIO", False)
+    b.port = ""
+    b.start("COM18")
+    assert b.active is False and "səs" in b.state.lower()

@@ -11,7 +11,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from .device import Manager, ports
-from . import autostart, connection, extras, stk
+from . import autostart, connection, extras, stk, voice
 from .monitor import Monitor
 from .telegram import CONFIG, Service
 
@@ -20,7 +20,7 @@ BOT = Service(MGR)
 SHOW = None       # pəncərəni göstərən funksiya (window.py verir)
 MON = Monitor(MGR, BOT.notify, CONFIG.parent / "seen.json")
 READS = {"/api/ports", "/api/link", "/api/status", "/api/sms", "/api/net", "/api/bot",
-         "/api/radio", "/api/contacts", "/api/forward", "/api/settings", "/api/call"}   # qalan hər şey yalnız POST
+         "/api/radio", "/api/contacts", "/api/forward", "/api/settings", "/api/call", "/api/voice"}   # qalan hər şey yalnız POST
 
 PAGE = """<!doctype html><html lang="az"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Modem Paneli</title><style>
@@ -134,6 +134,7 @@ main{padding:14px;max-width:none;margin:0;flex:1;padding-bottom:92px}
 <button class="backsp" onclick="backsp()" title="Sil">&#9003;</button>
 <button class="callbtn hang" id="hangbtn" style="display:none" onclick="hangupCall()" title="Bitir">&#9742;</button></div>
 <div class="hint" id="callhint" style="text-align:center;margin-top:10px">Nömrə yığıb yaşıl düyməyə basın. *100# kimi kodlar da işləyir (USSD).</div>
+<div class="hint" id="audiorow" style="text-align:center;margin-top:4px">Səs portu: <select id="voiceport" onchange="setVoicePort()" style="font-size:12px;padding:3px 6px"><option value="">avtomatik</option></select> <span id="audiost"></span></div>
 <h2 class="sec" style="margin-top:18px">Hadisələr</h2>
 <div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri).</div>
 <div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div>
@@ -255,7 +256,11 @@ async function delContact(i){if(!confirm(`${book[i].name} SIM-dən silinsin?`))r
 async function rejectCall(){try{showCall(await post("/api/call/hangup"));}catch(e){st(e.message,1);}}
 const CALLNAMES={idle:"Zəng yoxdur",dialing:"Yığılır...",ringing:"Zəng gedir...",active:"Danışıq gedir",incoming:"Gələn zəng",held:"Gözləmədə"};
 let callSt={state:"idle"};
-function showCall(c){if(!c)return;callSt=c;const s=$("callstate");s.className="hint";
+let vpInit=false;
+async function loadVoicePorts(){try{const d=await get("/api/voice");const s=$("voiceport");if(!vpInit||document.activeElement!==s){vpInit=true;const v=d.port;s.innerHTML='<option value="">avtomatik</option>'+(d.ports||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');s.value=v;}audioInfo(d);}catch(e){}}
+async function setVoicePort(){try{audioInfo(await post("/api/voice/port",{port:$("voiceport").value}));}catch(e){}}
+function audioInfo(a){if(!a)return;$("audiost").textContent=!a.supported?"(səs dəstəyi yoxdur)":a.active?"✓ səs açıq":(a.state&&a.state!=="söndürülü"?a.state:"");}
+function showCall(c){if(!c)return;callSt=c;if(c.audio)audioInfo(c.audio);const s=$("callstate");s.className="hint";
  s.textContent=c.number?(CALLNAMES[c.state]||c.state)+": "+c.number:(CALLNAMES[c.state]||c.state);
  const idle=c.state==="idle";
  $("dialbtn").style.display=idle?"inline-block":"none";$("dialnum").disabled=!idle;
@@ -303,7 +308,7 @@ async function poll(){try{const d=await get("/api/link");showEvents(d);if(d.conn
  setTimeout(poll,2000);}
 async function quietLoad(){if(!linked||quiet)return;quiet=true;const s=seq;try{const d=await get("/api/status");if(s===seq)show(d);}catch(e){}quiet=false;}
 // açılan bölmə dərhal, canlı bölmələr 5 saniyədən bir özü yenilənir
-function enter(){if(!linked)return;({0:quietLoad,1:loadSms,3:loadNet,4:loadRadio,5:loadContacts,6:()=>{loadForward();loadCall();},7:()=>{if(!stkS)stkRun("open");}}[cur]||(()=>{}))();}
+function enter(){if(!linked)return;({0:quietLoad,1:loadSms,3:loadNet,4:loadRadio,5:loadContacts,6:()=>{loadForward();loadCall();loadVoicePorts();},7:()=>{if(!stkS)stkRun("open");}}[cur]||(()=>{}))();}
 let liveBusy=false;
 setInterval(async()=>{if(!linked||liveBusy)return;const f={0:quietLoad,3:loadNet,4:loadRadio}[cur];if(!f)return;liveBusy=true;await f();liveBusy=false;},5000);
 setInterval(refreshPorts,10000);
@@ -380,15 +385,25 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/contacts/delete":
             return MGR.run(lambda m: extras.delete_contact(m, body.get("item")))
         if path == "/api/call":
-            return MGR.run(extras.call_state)
+            return MGR.run(lambda m: {**extras.call_state(m), "audio": voice.BRIDGE.status()})
         if path == "/api/call/dial":
-            return MGR.run(lambda m: extras.dial(m, body.get("number", "")))
+            s = MGR.run(lambda m: extras.dial(m, body.get("number", "")))
+            voice.BRIDGE.start(getattr(MGR.modem, "port", ""))
+            return {**s, "audio": voice.BRIDGE.status()}
         if path == "/api/call/answer":
-            return MGR.run(extras.answer_call)
+            s = MGR.run(extras.answer_call)
+            voice.BRIDGE.start(getattr(MGR.modem, "port", ""))
+            return {**s, "audio": voice.BRIDGE.status()}
         if path == "/api/call/hangup":
-            return MGR.run(extras.hangup)
+            s = MGR.run(extras.hangup); voice.BRIDGE.stop()
+            return {**s, "audio": voice.BRIDGE.status()}
         if path == "/api/call/reject":
-            return MGR.run(extras.reject)
+            r = MGR.run(extras.reject); voice.BRIDGE.stop()
+            return r
+        if path == "/api/voice":
+            return voice.BRIDGE.status()
+        if path == "/api/voice/port":
+            return voice.BRIDGE.set_port(body.get("port", ""))
         if path == "/api/forward":
             return MGR.run(extras.forwarding)
         if path == "/api/forward/set":

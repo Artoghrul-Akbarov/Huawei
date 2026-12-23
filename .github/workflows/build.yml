@@ -18,7 +18,7 @@ jobs:
       - name: Test
         run: python -m pytest -q
       - name: Build exe
-        run: pyinstaller --onefile --windowed --hidden-import pystray._win32 --name HuaweiModem run_panel.py
+        run: pyinstaller --onefile --windowed --hidden-import pystray._win32 --collect-all sounddevice --name HuaweiModem run_panel.py
       - name: Smoke test
         shell: pwsh
         run: |
