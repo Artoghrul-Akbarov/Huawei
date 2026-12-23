@@ -89,6 +89,8 @@ class SerialModem:
                 "attempts": lk.get("attempts_left")}
 
     def read_sms(self): return messaging.read_sms(self.m)
+    def delete_index(self, i): return messaging.delete_one(self.m, i)
+    def delete_sms(self, items): return messaging.delete_listed(self, items)
     def send_sms(self, n, t): messaging.send_sms(self.m, n, t)
     def ussd(self, c): return messaging.ussd(self.m, c)
 
@@ -138,6 +140,8 @@ class HiLinkModem(HiLink):
                 "locked": None, "attempts": None}
 
     status = snapshot
+
+    def delete_sms(self, items): return messaging.delete_listed(self, items)
 
     def at(self, cmd):
         raise RuntimeError("AT konsol yalnız COM rejimində işləyir.")

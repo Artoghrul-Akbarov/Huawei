@@ -141,6 +141,13 @@ class HiLink:
                 break
         return out
 
+    def delete_index(self, index) -> bool:
+        try:
+            self.post("/api/sms/delete-sms", f"<Index>{int(index)}</Index>")
+            return True
+        except HiLinkError:
+            return False
+
     def send_sms(self, number: str, text: str) -> None:
         if not re.fullmatch(r"\+?\d{3,15}", number):
             raise ValueError("Nömrə düzgün deyil (məs. +994501234567)")

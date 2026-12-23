@@ -27,6 +27,7 @@ header h1{font-size:17px;margin:0;letter-spacing:.5px}.badge{font-size:12px;colo
 select,input,textarea{background:#0b1220;border:1px solid #28395c;color:#e6edf6;border-radius:8px;padding:8px 10px;font-size:14px}
 button{background:#2f6bff;border:0;color:#fff;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
 button:hover{background:#4a80ff}button.sec{background:#1e2b45}button.sec:hover{background:#28395c}
+button.del{background:#3a1d2a;color:#ff9a9a}button.del:hover{background:#5a2636}.msg .del{padding:3px 10px;font-size:12px;margin-left:10px}
 #status{font-size:13px;color:#8aa0c0}main{padding:18px;max-width:1000px;margin:0 auto}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.tabs button{background:#111a2e;border:1px solid #1e2b45}
 .tabs button.on{background:#2f6bff;border-color:#2f6bff}.panel{display:none}.panel.on{display:block}
@@ -69,7 +70,8 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <button class="sec" id="unlockbtn" style="display:none" onclick="unlock()">Kodla aç</button>
 <button class="sec" id="combtn" style="display:none" onclick="toCom()">COM rejiminə keçir</button></div></div>
 
-<div class="panel"><h2 class="sec">SMS <button class="sec" onclick="loadSms()">Yenilə</button></h2>
+<div class="panel"><h2 class="sec">SMS <button class="sec" onclick="loadSms()">Yenilə</button>
+<button class="del" id="delall" style="display:none" onclick="delSms()">Hamısını sil</button></h2>
 <div id="sms" class="hint">Qoşulub "Yenilə" basın.</div>
 <div class="send"><input id="num" placeholder="+994501234567" size="16">
 <input id="txt" class="t" placeholder="Mesaj"><button onclick="sendSms()">Göndər</button></div>
@@ -121,9 +123,18 @@ async function connect(){st("qoşulur...");try{show(await post("/api/connect",{t
 async function load(){st("yenilənir...");try{show(await get("/api/status"));st("hazır");}catch(e){st(e.message,1);}}
 async function unlock(){const c=prompt("Operatordan aldığın unlock kodu (hər səhv kod bir cəhd aparır):");if(!c)return;
  try{const r=await post("/api/unlock",{code:c});alert(r.text);load();}catch(e){alert(e.message);}}
-async function loadSms(){const b=$("sms");b.textContent="oxunur...";try{const l=await get("/api/sms");
+let smsList=[];
+async function loadSms(){const b=$("sms");b.textContent="oxunur...";$("delall").style.display="none";
+ try{showSms(await get("/api/sms"));}catch(e){b.className="err";b.textContent=e.message;}}
+async function delSms(i){const l=i===undefined?smsList:[smsList[i]];if(!l.length)return;
+ if(!confirm(i===undefined?`Göstərilən ${l.length} SMS modemdən silinsin? Geri qaytarmaq olmur.`:`${l[0].sender} — bu SMS silinsin? Geri qaytarmaq olmur.`))return;
+ const m=$("smsmsg");m.className="hint";m.textContent="silinir...";document.querySelectorAll(".del").forEach(x=>x.disabled=true);
+ try{const r=await post("/api/sms/delete",{messages:l});showSms(r.messages);
+ m.className=r.failed?"err":"hint";m.textContent=r.failed?r.failed+" SMS silinmədi":"silindi";}
+ catch(e){m.className="err";m.textContent=e.message;document.querySelectorAll(".del").forEach(x=>x.disabled=false);}}
+function showSms(l){const b=$("sms");smsList=l;const D=$("delall");D.disabled=false;D.style.display=l.length?"inline-block":"none";
  if(!l.length){b.className="hint";b.textContent="SMS yoxdur";return;}b.className="";
- b.innerHTML=l.map(s=>`<div class="msg"><div class="meta"><span>${esc(s.sender)}</span><span>${esc(s.time)}</span></div>${esc(s.text)}</div>`).join("");}catch(e){b.className="err";b.textContent=e.message;}}
+ b.innerHTML=l.map((s,i)=>`<div class="msg"><div class="meta"><span>${esc(s.sender)}</span><span>${esc(s.time)}<button class="del" onclick="delSms(${i})">Sil</button></span></div>${esc(s.text)}</div>`).join("");}
 async function sendSms(){const m=$("smsmsg");m.className="hint";m.textContent="göndərilir...";
  try{await post("/api/sms/send",{number:$("num").value.trim(),text:$("txt").value});m.textContent="göndərildi";$("txt").value="";}catch(e){m.className="err";m.textContent=e.message;}}
 async function ussd(){const o=$("ussdout");o.textContent="sorğu...";try{o.textContent=await post("/api/ussd",{code:$("code").value.trim()});}catch(e){o.textContent=e.message;}}
@@ -171,6 +182,8 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.run(lambda m: m.read_sms())
         if path == "/api/sms/send":
             return MGR.run(lambda m: m.send_sms(body.get("number", ""), body.get("text", "")) or "ok")
+        if path == "/api/sms/delete":
+            return MGR.run(lambda m: m.delete_sms(body.get("messages")))
         if path == "/api/ussd":
             return MGR.run(lambda m: m.ussd(body.get("code", "")))
         if path == "/api/at":

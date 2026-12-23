@@ -41,6 +41,25 @@ def read_sms(m: ATModem) -> list[dict]:
     return out
 
 
+def delete_one(m: ATModem, index: int) -> bool:
+    return m.send(f"AT+CMGD={int(index)}", 10).endswith("OK")
+
+
+def delete_listed(modem, items: list[dict]) -> dict:
+    """Yalnız göstərilən mesajları silir. Yaddaş yeri (index) sonradan yeni SMS-ə
+    verilə bilər, ona görə silməzdən əvvəl mesajın həmin mesaj olduğu yoxlanır."""
+    if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
+        raise ValueError("Silinəcək mesaj seçilməyib")
+    key = lambda s: tuple(str(s.get(k, "")) for k in ("index", "sender", "time", "text"))
+    wanted = {key(i) for i in items}
+    for s in modem.read_sms():
+        if key(s) in wanted:
+            modem.delete_index(s["index"])
+    left = modem.read_sms()          # nəticəni modemin özündən yoxla
+    failed = sum(key(s) in wanted for s in left)
+    return {"failed": failed, "messages": left}
+
+
 def send_sms(m: ATModem, number: str, text: str) -> None:
     if not re.fullmatch(r"\+?\d{3,15}", number):
         raise ValueError("Nömrə düzgün deyil (məs. +994501234567)")

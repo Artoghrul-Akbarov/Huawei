@@ -180,3 +180,47 @@ def test_open_lock_text():
     f = lambda v: info.lock_status(types.SimpleNamespace(value=lambda c: v))["text"]
     assert f("^CARDLOCK: 2,0,0") == "AÇIQ"
     assert "qalan cəhd: 7" in f("^CARDLOCK: 1,7,0")
+
+
+class Box(Fake):
+    """SMS yaddaşı olan modem. stuck: silinməyən yer."""
+    def __init__(self, *a, **k):
+        super().__init__()
+        self.box, self.stuck = {i: f"mesaj {i}" for i in (0, 1, 4)}, None
+    def write(self, b):
+        from modemkit.messaging import enc
+        c = b.decode().strip("\r")
+        if c.startswith("AT+CMGL"):
+            out = "".join(f'+CMGL: {i},"REC READ","{enc("Bank")}",,"26/12/23,10:0{i}:00+16"\r\n{enc(t)}\r\n'
+                          for i, t in self.box.items()) + "\r\nOK"
+        elif c.startswith("AT+CMGD="):
+            i = int(c[8:])
+            out = "ERROR" if i == self.stuck else "OK"
+            if out == "OK": self.box.pop(i, None)
+        else:
+            return super().write(b)
+        self.buf += ("\r\n" + out + "\r\n").encode()
+
+
+def test_delete_sms(patched, monkeypatch):
+    monkeypatch.setattr(engine.serial, "Serial", Box)
+    m = device.SerialModem("COM18")
+    box, shown = m.m.ser, m.read_sms()
+    r = m.delete_sms([shown[1]])
+    assert r["failed"] == 0 and [s["index"] for s in r["messages"]] == [0, 4] and list(box.box) == [0, 4]
+    # siyahı köhnədir: 1-ci yerə yeni SMS gəlib. O silinməməlidir
+    box.box[1], box.stuck = "yeni kod", 4
+    r = m.delete_sms(shown)
+    assert r["failed"] == 1 and box.box == {4: "mesaj 4", 1: "yeni kod"}
+    for bad in (None, [], "x", [1]):
+        with pytest.raises(ValueError):
+            m.delete_sms(bad)
+
+
+def test_delete_sms_hilink():
+    h = device.HiLinkModem.__new__(device.HiLinkModem)
+    box, calls = [{"index": "40001", "sender": "A", "time": "t", "text": "x"}], []
+    h.read_sms = lambda: list(box)
+    h.post = lambda p, b: calls.append((p, b)) or box.clear()
+    assert h.delete_sms(list(box)) == {"failed": 0, "messages": []}
+    assert calls == [("/api/sms/delete-sms", "<Index>40001</Index>")]
