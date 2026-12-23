@@ -91,7 +91,7 @@ def test_server_api(patched, monkeypatch):
                                      headers={"Content-Type": "application/json"})
         return json.load(urllib.request.urlopen(req, timeout=5))
 
-    assert b"MODEM" in urllib.request.urlopen(base + "/").read()
+    assert b"Modem Paneli" in urllib.request.urlopen(base + "/").read()
     assert call("/api/ports")["data"][0]["id"] == "COM18"
     assert call("/api/connect", {"target": "auto"})["data"]["model"] == "E3531"
     assert call("/api/status")["data"]["operator"] == "Azercell"

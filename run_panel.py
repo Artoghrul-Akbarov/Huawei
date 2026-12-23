@@ -13,7 +13,7 @@ def selftest() -> int:
     port = srv.server_address[1]
     html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read()
     srv.shutdown()
-    ok = b"MODEM" in html
+    ok = b"Modem Paneli" in html
     print("selftest OK" if ok else "selftest FAIL")
     return 0 if ok else 1
 

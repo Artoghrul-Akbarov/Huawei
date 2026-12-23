@@ -50,20 +50,32 @@ label{font-size:14px;display:flex;gap:6px;align-items:center}#stk .send button{t
 .msg .meta{font-size:12px;color:#8aa0c0;display:flex;justify-content:space-between;margin-bottom:6px}
 pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;white-space:pre-wrap;margin:8px 0 0;font-size:13px}
 .hint{color:#8aa0c0;font-size:13px}.err{color:#ff6b6b}h2.sec{font-size:14px;color:#cdd9ee;margin:0 0 8px}
+body{background:#05070d}
+.phone{max-width:430px;margin:0 auto;min-height:100vh;background:#0b1220;display:flex;flex-direction:column;position:relative}
+.topbar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#111a2e;border-bottom:1px solid #1e2b45;font-size:13px}
+.topbar #mode{color:#cdd9ee}.topbar #status{margin-left:auto;color:#8aa0c0}.topbar select{padding:4px 6px;font-size:12px;max-width:130px}
+main{padding:14px;max-width:none;margin:0;flex:1;padding-bottom:92px}
+.bottomnav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:430px;display:flex;background:#0e1626;border-top:1px solid #1e2b45;z-index:5}
+.bottomnav button{flex:1;background:none;border:0;border-radius:0;color:#8aa0c0;font-size:11px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.bottomnav button b{font-size:19px;font-weight:400}.bottomnav button.on{color:#4a80ff;background:#111a2e}
+#moremenu{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:62px;width:100%;max-width:430px;background:#0e1626;border-top:1px solid #1e2b45;padding:8px;gap:6px;flex-wrap:wrap;z-index:5}
+#moremenu.open{display:flex}#moremenu button{background:#1e2b45;flex:1 1 30%}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:290px;margin:12px auto}
+.key{background:#1a2740;border:0;border-radius:50%;aspect-ratio:1;font-size:26px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.key:hover{background:#28395c}.key small{font-size:9px;color:#8aa0c0;margin-top:-2px}
+#dialnum{font-size:30px;text-align:center;border:0;background:none;width:100%;letter-spacing:2px;padding:8px 0}
+.dialrow{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:4px}
+.callbtn{background:#2bb673;width:60px;height:60px;border-radius:50%;font-size:26px;padding:0}
+.callbtn:hover{background:#34d98a}.callbtn.hang{background:#e5484d}.callbtn.hang:hover{background:#ff5c61}
+.backsp{background:none;color:#8aa0c0;font-size:22px;padding:0;width:48px}.backsp:hover{background:none;color:#fff}
+.tabs{display:none}
 </style></head><body>
-<header><h1>MODEM PANELİ</h1><span class="badge" id="mode">qoşulmayıb</span>
-<div class="bar"><select id="port" onchange="connect()"></select><span id="status">modem axtarılır...</span></div></header>
+<div class="phone">
+<div class="topbar"><b id="mode">qoşulmayıb</b><span id="status">modem axtarılır...</span><select id="port" onchange="connect()"></select></div>
 <main>
-<div class="tabs">
-<button class="on" onclick="tab(0,this)">Cihaz</button><button onclick="tab(1,this)">SMS</button>
-<button onclick="tab(2,this)">USSD / Balans</button><button onclick="tab(3,this)">İnternet</button>
-<button onclick="tab(4,this)">Şəbəkə</button><button onclick="tab(5,this)">Kontaktlar</button>
-<button onclick="tab(6,this)">Zənglər</button><button onclick="tab(7,this)">SIM menyusu</button>
-<button onclick="tab(8,this)">AT konsol</button><button onclick="tab(9,this);loadBot()">Telegram</button>
-<button onclick="tab(10,this);loadSettings()">Ayarlar</button></div>
 <div class="card" id="callbar"><span id="callnum"></span><button class="del" onclick="rejectCall()">Rədd et</button></div>
 
-<div class="panel on">
+<div class="panel">
 <div class="grid">
 <div class="card"><h2>Cihaz</h2>
 <div class="row"><span>Model</span><b id="model">—</b></div><div class="row"><span>IMEI</span><b id="imei">—</b></div>
@@ -108,12 +120,20 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="send"><input id="cname" class="t" maxlength="20" placeholder="Ad"><input id="cnum" placeholder="+994501234567" size="16">
 <button onclick="addContact()">Əlavə et</button></div><div id="contactmsg" class="hint"></div></div>
 
-<div class="panel"><h2 class="sec">Zənglər</h2>
-<div class="card"><div id="callstate" class="hint">Zəng yoxdur</div>
-<div class="send"><input id="dialnum" placeholder="+994501234567" size="18"><button id="dialbtn" onclick="doCall()">Zəng et</button>
+<div class="panel on">
+<div id="callstate" class="hint" style="text-align:center;min-height:20px">Zəng yoxdur</div>
+<input id="dialnum" placeholder="Nömrə" autocomplete="off">
+<div class="keypad">
+<button class="key" onclick="key('1')">1</button><button class="key" onclick="key('2')">2<small>ABC</small></button><button class="key" onclick="key('3')">3<small>DEF</small></button>
+<button class="key" onclick="key('4')">4<small>GHI</small></button><button class="key" onclick="key('5')">5<small>JKL</small></button><button class="key" onclick="key('6')">6<small>MNO</small></button>
+<button class="key" onclick="key('7')">7<small>PQRS</small></button><button class="key" onclick="key('8')">8<small>TUV</small></button><button class="key" onclick="key('9')">9<small>WXYZ</small></button>
+<button class="key" onclick="key('*')">*</button><button class="key" onclick="key('0')">0<small>+</small></button><button class="key" onclick="key('#')">#</button></div>
+<div class="dialrow">
 <button class="sec" id="answerbtn" style="display:none" onclick="answerCall()">Cavab ver</button>
-<button class="del" id="hangbtn" style="display:none" onclick="hangupCall()">Bitir</button></div>
-<div class="hint" id="callhint" style="margin-top:8px">Zəng etmək üçün SIM-də kontur olmalıdır. Qarşı telefon zəng çalırsa, zəng işləyir. Səsin (danışmağın) PC-dən getdiyini ayrıca yoxlayacağıq.</div></div>
+<button class="callbtn" id="dialbtn" onclick="doCall()" title="Zəng et">&#9742;</button>
+<button class="backsp" onclick="backsp()" title="Sil">&#9003;</button>
+<button class="callbtn hang" id="hangbtn" style="display:none" onclick="hangupCall()" title="Bitir">&#9742;</button></div>
+<div class="hint" id="callhint" style="text-align:center;margin-top:10px">Nömrə yığıb yaşıl düyməyə basın. *100# kimi kodlar da işləyir (USSD).</div>
 <h2 class="sec" style="margin-top:18px">Hadisələr</h2>
 <div class="hint">Gələn zənglər və yeni SMS-lər (proqram açılandan bəri).</div>
 <div id="events" style="margin-top:8px" class="hint">Hələ hadisə yoxdur</div>
@@ -143,12 +163,28 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="hint" style="margin-top:12px">X basanda proqram bağlanmır, saatın yanında işləyir. Tam bağlamaq üçün həmin ikona sağ klik edib "Çıxış" seçin.</div>
 <div id="setmsg" class="hint" style="margin-top:8px"></div></div>
 </main>
+<nav class="bottomnav">
+<button class="on" onclick="tab(6,this)"><b>&#9742;</b>Zəng</button>
+<button onclick="tab(1,this)"><b>&#9993;</b>Mesaj</button>
+<button onclick="tab(5,this)"><b>&#9786;</b>Kontakt</button>
+<button onclick="tab(0,this)"><b>&#9707;</b>Cihaz</button>
+<button onclick="toggleMore()"><b>&#8943;</b>Daha çox</button></nav>
+<div id="moremenu">
+<button onclick="tab(2,this)">USSD / Balans</button><button onclick="tab(3,this)">İnternet</button>
+<button onclick="tab(4,this)">Şəbəkə</button><button onclick="tab(7,this)">SIM menyusu</button>
+<button onclick="tab(8,this)">AT konsol</button><button onclick="tab(9,this);loadBot()">Telegram</button>
+<button onclick="tab(10,this);loadSettings()">Ayarlar</button></div>
+</div>
 <script>
 const $=id=>document.getElementById(id);
-let cur=0;
+let cur=6;
 function st(t,e){$("status").textContent=t;$("status").className=e?"err":"";}
-function tab(i,b){document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
- cur=i;enter();b.classList.add('on');document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('on',j===i));}
+function tab(i,b){document.querySelectorAll('.bottomnav button,#moremenu button').forEach(x=>x.classList.remove('on'));
+ cur=i;enter();if(b&&b.closest('.bottomnav'))b.classList.add('on');document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('on',j===i));
+ $("moremenu").classList.remove('open');window.scrollTo(0,0);}
+function toggleMore(){$("moremenu").classList.toggle('open');}
+function key(d){const e=$("dialnum");e.value+=d;}
+function backsp(){const e=$("dialnum");e.value=e.value.slice(0,-1);}
 async function get(p){const r=await fetch(p);const j=await r.json();if(!j.ok)throw new Error(j.error||"xəta");return j.data;}
 async function post(p,b){const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});
  const j=await r.json();if(!j.ok)throw new Error(j.error||"xəta");return j.data;}
@@ -227,7 +263,10 @@ function showCall(c){if(!c)return;callSt=c;const s=$("callstate");s.className="h
  $("hangbtn").style.display=idle?"none":"inline-block";
  const b=$("callbar");if(c.state==="incoming"){b.style.display="flex";$("callnum").textContent="📞 Gələn zəng: "+(c.number||"");}else if(idle&&cur===6)b.style.display="none";}
 async function loadCall(){try{showCall(await get("/api/call"));}catch(e){}}
-async function doCall(){const n=$("dialnum").value.trim();if(!n)return;$("callstate").className="hint";$("callstate").textContent="yığılır...";
+async function doCall(){const n=$("dialnum").value.trim();if(!n)return;$("callstate").className="hint";
+ if(/[*#]/.test(n)){$("callstate").textContent="USSD sorğusu, gözləyin...";
+  try{$("callstate").textContent=await post("/api/ussd",{code:n});}catch(e){$("callstate").className="err";$("callstate").textContent=e.message;}return;}
+ $("callstate").textContent="yığılır...";
  try{showCall(await post("/api/call/dial",{number:n}));}catch(e){$("callstate").className="err";$("callstate").textContent=e.message;}}
 async function answerCall(){try{showCall(await post("/api/call/answer"));}catch(e){st(e.message,1);}}
 async function hangupCall(){try{showCall(await post("/api/call/hangup"));}catch(e){st(e.message,1);}}
