@@ -289,3 +289,47 @@ def test_voice_bridge(monkeypatch):
     b.port = ""
     b.start("COM18")
     assert b.active is False and "səs" in b.state.lower()
+
+
+def test_store_calls(tmp_path):
+    from modemkit.store import Store
+    f = tmp_path / "p.json"
+    s = Store(f)
+    c = lambda st, d="in", n="+99450": {"state": st, "number": n if st != "idle" else "", "dir": d}
+    assert not s.track(c("idle"))
+    s.track(c("incoming")); assert s.track(c("idle"))                       # cavabsız -> buraxılmış
+    s.track(c("incoming")); s.ended(); s.track(c("idle"))                   # rədd edilib
+    s.track(c("incoming")); s.track(c("active")); s.live["answered"] -= 65; s.track(c("idle"))
+    s.track(c("dialing", "out")); s.track(c("idle"))
+    got = [(x["dir"], x["missed"], x["answered"]) for x in s.calls]
+    assert got == [("in", True, False), ("in", False, False), ("in", False, True), ("out", False, False)]
+    assert s.calls[2]["dur"] == 65
+    s.add_sent("+99450", "salam"); s.mark_read(["a", "a", 5]); s.set_ui({"dark": 1, "wall": 9, "x": 1})
+    t = Store(f)
+    assert len(t.calls) == 4 and t.sent[0]["text"] == "salam" and t.read == ["a"]
+    assert t.ui["dark"] is True and t.ui["wall"] == 0 and "x" not in t.ui
+    t.delete(calls=[t.calls[0]["id"]], sent=[t.sent[0]["id"]])
+    assert len(Store(f).calls) == 3 and Store(f).sent == []
+    f.write_text("xarab"); assert Store(f).calls == []
+
+
+def test_phone_api(phone, monkeypatch, tmp_path):
+    from modemkit import server, voice
+    from modemkit.store import Store
+    shown, stopped = [], []
+    monkeypatch.setattr(server, "MGR", phone); monkeypatch.setattr(server, "STORE", Store(tmp_path / "p.json"))
+    monkeypatch.setattr(server, "SHOW", lambda: shown.append(1)); monkeypatch.setattr(server.BOT, "notify", lambda *a: None)
+    monkeypatch.setattr(voice.BRIDGE, "stop", lambda: stopped.append(1))
+    api = lambda p, **b: server.Handler._route(None, p, b)
+    ser = phone.modem.m.ser
+    assert api("/api/call/dial", number="1001")["state"] == "dialing"
+    ser.call = (0, 0, "1001"); assert api("/api/call")["state"] == "active"
+    assert api("/api/call/mute", on=True)["muted"] is True; voice.BRIDGE.muted = False
+    ser.call = None                                                          # qarşı tərəf bitirdi
+    assert api("/api/call")["state"] == "idle" and stopped                   # mikrofon bağlanır
+    assert api("/api/phone")["calls"][0]["answered"]
+    mon = monitor.Monitor(phone, server._notify, tmp_path / "s.json", server._on_call)
+    ser.call = (1, 4, "+994559998877"); mon.tick(); assert shown             # zəng gələndə pəncərə açılır
+    ser.call = None; mon.tick(); assert server.STORE.calls[-1]["missed"]
+    with pytest.raises(ValueError):
+        api("/api/call/dtmf", digit="12")

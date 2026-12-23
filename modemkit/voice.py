@@ -35,7 +35,7 @@ def voice_ports(exclude: str = "") -> list[dict]:
 class Bridge:
     def __init__(self):
         self.lock = threading.Lock()
-        self.active = False
+        self.active = self.muted = False
         self.port = ""              # istifadəçinin seçdiyi port, boş = avtomatik
         self.state = "söndürülü"
         self.ser = None
@@ -47,7 +47,7 @@ class Bridge:
         return self.status()
 
     def status(self) -> dict:
-        return {"supported": HAVE_AUDIO, "active": self.active, "state": self.state,
+        return {"supported": HAVE_AUDIO, "active": self.active, "muted": self.muted, "state": self.state,
                 "port": self.port, "ports": voice_ports()}
 
     def start(self, at_port: str) -> None:
@@ -96,14 +96,14 @@ class Bridge:
         while not self._stop.is_set():
             try:
                 data, _ = self.si.read(FRAME)
-                self.ser.write(bytes(data))
+                self.ser.write(bytes(len(data)) if self.muted else bytes(data))
             except Exception:
                 break
 
     def stop(self) -> None:
         with self.lock:
             self._stop.set()
-            self.active = False
+            self.active = self.muted = False
             self.state = "söndürülü"
             self._cleanup()
 

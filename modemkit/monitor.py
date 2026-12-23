@@ -22,8 +22,9 @@ def sms_time(s: str) -> float:
 
 
 class Monitor:
-    def __init__(self, mgr, notify, path: Path):
+    def __init__(self, mgr, notify, path: Path, on_call=None):
         self.mgr, self.notify, self.path = mgr, notify, path
+        self.on_call = on_call or (lambda s: None)
         self.events, self.call, self.count = [], None, 0
         self.box_id, self.box_key = 0, None             # SMS siyahısı dəyişəndə artır
         self.seq, self.next_sms, self.full, self.saved = -1, 0.0, False, 0.0
@@ -54,7 +55,9 @@ class Monitor:
     def _read(self, modem):
         """Modem kilidi altında: yalnız oxu, heç nə göndərmə."""
         m = getattr(modem, "m", None)
-        call = extras.incoming(m) if m else None
+        state = extras.call_state(modem) if m else {"state": "idle", "number": "", "dir": "out"}
+        self.on_call(state)
+        call = (state["number"] or "gizli nömrə") if state["state"] == "incoming" else None
         box = used = None
         if time.monotonic() >= self.next_sms or (m and m.sms_flag):
             if m:
@@ -67,6 +70,7 @@ class Monitor:
     def tick(self):
         if not self.mgr.modem:
             self.call = None
+            self.on_call({"state": "idle", "number": "", "dir": "out"})
             return
         if self.mgr.lock.locked():
             return
@@ -103,7 +107,7 @@ class Monitor:
         if changed or self.last - self.saved > 300:
             self._save()
 
-    def start(self, every: float = 3):
+    def start(self, every: float = 2):
         def loop():
             while True:
                 try:

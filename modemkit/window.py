@@ -93,7 +93,7 @@ class App:
     """Pəncərə + saatın yanındakı ikon. X yalnız gizlədir, "Çıxış" bağlayır."""
     def __init__(self, url: str, hidden: bool = False):
         import webview
-        self.quitting, self.told, self.icon = False, False, None
+        self.quitting, self.told, self.icon, self.hidden = False, False, None, hidden
         self.win = webview.create_window(TITLE, url, width=400, height=820, min_size=(340, 600), hidden=hidden,
                                          background_color="#0b1220", text_select=True)
         self.win.events.closing += self.closing
@@ -121,6 +121,7 @@ class App:
 
     def hide(self) -> None:
         self.win.hide()
+        self.hidden = True
         if not self.told:
             self.told = True
             try:
@@ -131,6 +132,12 @@ class App:
     def show(self) -> None:
         self.win.show()
         self.win.restore()
+        self.hidden = False
+
+    def toast(self, text: str) -> None:
+        """Pəncərə gizlidirsə, Windows bildirişi göstər."""
+        if self.icon and self.hidden:
+            self.icon.notify(text, TITLE)
 
     def quit(self) -> None:
         self.quitting = True
@@ -163,7 +170,7 @@ def run(port: int = 8700, hidden: bool = False) -> int:
         except Exception:                      # ikon alınmasa, pəncərə görünsün və X adi qaydada bağlasın
             app.icon = None
             app.win.hidden = False
-        server.SHOW = app.show
+        server.SHOW, server.TOAST = app.show, app.toast
         webview.start(gui="edgechromium")      # "Çıxış" basılana qədər gözləyir
     else:
         webbrowser.open(url)
@@ -200,7 +207,7 @@ def windowtest() -> int:
     def check():
         try:
             app.win.events.loaded.wait(40)
-            if app.win.evaluate_js("typeof showSms === 'function' && document.title") != TITLE:
+            if app.win.evaluate_js("typeof openApp === 'function' && document.title") != TITLE:
                 bad[0] = 4
             elif not visible(True):
                 bad[0] = 5

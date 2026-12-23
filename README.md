@@ -25,7 +25,9 @@ olanda işləyir, yalnız həmin chat id-yə cavab verir. Token yalnız kompüte
 - info.py — kimlik, siqnal, SIM, kilid
 - messaging.py — SMS, USSD
 - connection.py — APN və internet (Windows)
-- server.py — yerli server + JSON API + brauzer paneli
+- server.py — yerli server + JSON API
+- page.py — telefon interfeysi (ana ekran, tətbiqlər, zəng ekranı)
+- store.py — zəng jurnalı, göndərilən və oxunmuş mesajlar, görünüş ayarları
 - guard.py — AT konsolunda icazəli əmrlər
 - extras.py — şəbəkə rejimi, trafik, SIM kontaktları, zənglər
 - stk.py — SIM menyusu (sınaq)

@@ -165,7 +165,18 @@ def dial(modem, num: str) -> dict:
             raise RuntimeError("Zəng qurulmadı. SIM-də kontur, nömrə və şəbəkəni yoxlayın.")
         raise RuntimeError("Zəng alınmadı. Səs funksiyası və ya şəbəkə problemi ola bilər.")
     _audio(m)
-    return call_state(modem)
+    s = call_state(modem)       # ilk anda modem zəngi hələ göstərməyə bilər
+    return s if s["state"] != "idle" else {"state": "dialing", "number": num, "dir": "out"}
+
+
+def dtmf(modem, digit: str) -> str:
+    """Danışıq vaxtı düymə səsi (avtomatik menyular üçün)."""
+    m = _at(modem)
+    if not re.fullmatch(r"[0-9*#]", digit or ""):
+        raise ValueError("Düymə düzgün deyil")
+    if not (m.ok(f"AT+VTS={digit}") or m.ok(f"AT^DTMF=1,{digit}")):
+        raise RuntimeError("Modem düymə səsini göndərmədi")
+    return "ok"
 
 
 def answer_call(modem) -> dict:

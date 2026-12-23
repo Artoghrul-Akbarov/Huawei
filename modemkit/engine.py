@@ -24,6 +24,7 @@ class ATModem:
         self.stin: list[str] = []      # SIM menyusu bildirişləri
         self.sms_flag = False          # +CMTI: yeni SMS gəlib
         self.stk, self.stk_on = None, False
+        self.ussd_more = False         # USSD menyusu cavab gözləyir
 
     def capture(self, text: str) -> None:
         """Modemin özündən gələn bildirişləri itirmə."""

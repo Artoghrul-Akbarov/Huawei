@@ -97,7 +97,7 @@ def test_ussd_follow_up(monkeypatch):
     r = follow(monkeypatch, sms="Balans 7.40 AZN")
     assert r == f"{ACK_TEXT}\n\nSMS · Operator:\nBalans 7.40 AZN"       # köhnə SMS göstərilmir
     assert follow(monkeypatch, cusd="Balans 3 AZN") == f"{ACK_TEXT}\n\nBalans 3 AZN"
-    assert "SMS bölməsində" in follow(monkeypatch)
+    assert "Mesajlar bölməsində" in follow(monkeypatch)
     assert "yaddaşı doludur" in follow(monkeypatch, full=True)
     assert follow(monkeypatch, first="Balans: 5 AZN, 10 SMS") == "Balans: 5 AZN, 10 SMS"
 
@@ -107,3 +107,35 @@ def test_ack():
         assert ms.is_ack(t)
     for t in ("Balansiniz 5.20 AZN", "Sorğu: balans 4 AZN"):
         assert not ms.is_ack(t)
+
+
+def test_ussd_charged_once(monkeypatch):
+    """Mətnsiz və ya səssiz cavabda kod İKİNCİ dəfə göndərilmir (sorğu ödənişli ola bilər); menyu açıq qalır."""
+    def run(reply):
+        class F(FakeSerial):
+            def write(self, b):
+                if b.startswith(b"AT+CUSD=1"):
+                    self.sent.append("USSD"); self.buf += reply
+                else:
+                    super().write(b)
+        monkeypatch.setattr(engine.serial, "Serial", F)
+        x = engine.ATModem("X")
+        try:
+            t = ms.ussd(x, "*111*1*7#", wait=.2, step=.1, first_wait=.2)
+        except RuntimeError as e:
+            t = str(e)
+        return t, x.ser.sent.count("USSD"), x.ussd_more
+    for silent in (b"\r\nOK\r\n\r\n+CUSD: 2\r\n", b"\r\nOK\r\n"):
+        t, n, more = run(silent)
+        assert n == 1 and "Mesajlar" in t and not more
+    assert run(b"\r\nERROR\r\n")[:2] == ("Operatordan cavab gəlmədi", 2)
+    assert "dəstəkləmir" in run(b"\r\n+CUSD: 4\r\n")[0]
+    t, n, more = run(f'\r\n+CUSD: 1,"{ms.enc("1 Balans")}",72\r\n'.encode())
+    assert (t, n, more) == ("1 Balans", 1, True)
+
+
+def test_split_text():
+    t = "salam " * 40
+    p = ms.split_text(t.strip())
+    assert all(len(ms.enc(x)) <= 280 for x in p) and " ".join(p) == t.strip()
+    assert ms.split_text("ə") == ["ə"] and ms.split_text("") == [] and len(ms.split_text("a" * 71)) == 2

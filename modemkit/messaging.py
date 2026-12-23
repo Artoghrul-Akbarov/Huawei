@@ -147,11 +147,30 @@ def _follow_up(m: ATModem, before: list[dict], wait: float, step: float) -> list
     return found + [f"SMS · {s['sender']}:\n{s['text']}" for s in sms]
 
 
-def ussd(m: ATModem, code: str, wait: float = 40, step: float = 3) -> str:
+USSD_ERR = {"4": "Operator bu kodu dəstəkləmir", "5": "Operator cavab vermədi (vaxt bitdi)"}
+
+
+def split_text(text: str, size: int = 70) -> list[str]:
+    """Uzun mətni 70 simvolluq SMS-lərə bölür (mümkünsə, sözü kəsmədən)."""
+    out = []
+    while len(enc(text)) > size * 4:
+        n = size
+        while len(enc(text[:n])) > size * 4:
+            n -= 1
+        cut = text.rfind(" ", n // 2, n + 1)
+        n = cut if cut > 0 else n
+        out.append(text[:n].rstrip())
+        text = text[n:].lstrip()
+    return [x for x in out + [text] if x]
+
+
+def ussd(m: ATModem, code: str, wait: float = 40, step: float = 3, first_wait: float = 20) -> str:
     if not re.fullmatch(r"[*#0-9]+", code):
         raise ValueError("USSD kodu yalnız * # və rəqəmlərdən ibarət olmalıdır")
     done = re.compile(r"\+CUSD:[^\n]*\n|ERROR")
+    error = "Operatordan cavab gəlmədi"
     with m.lock:
+        m.ussd_more = False
         try:
             before = read_sms(m)         # sonra gələn SMS-i köhnələrdən ayırmaq üçün
         except RuntimeError:
@@ -162,15 +181,28 @@ def ussd(m: ATModem, code: str, wait: float = 40, step: float = 3) -> str:
             m.ser.reset_input_buffer()
             m.cusd = []
             m.ser.write(f'AT+CUSD=1,"{form}",15\r'.encode())
-            r = CUSD.search(m.read_until(done, 20))
-            if r and r[1]:
-                first = _cusd_text(r)
-                if before is None or not is_ack(first):
-                    return first
-                more = _follow_up(m, before, wait, step)
-                if not more:
-                    more = ["SMS yaddaşı doludur, ona görə cavab gələ bilmir. SMS bölməsində köhnə "
-                            "mesajları silib yenidən yoxlayın." if _storage_full(m) else
-                            "Davamı hələ gəlməyib. Cavab gələn kimi SMS bölməsində özü görünəcək."]
-                return "\n\n".join([first, *more])
-    raise RuntimeError("Operatordan cavab gəlmədi")
+            raw = m.read_until(done, first_wait)
+            r = CUSD.search(raw)
+            status = re.search(r"\+CUSD:\s*(\d)", raw)
+            if status and status[1] in USSD_ERR:
+                error = USSD_ERR[status[1]]
+                continue
+            if not r and "ERROR" in raw:
+                continue                 # bu forma qəbul olunmadı, sorğu getməyib
+            first = _cusd_text(r) if r and r[1] else ""
+            m.ussd_more = bool(status and status[1] == "1")
+            if first and (before is None or m.ussd_more or not is_ack(first)):
+                return first
+            # Cavab ikinci USSD və ya SMS ilə gəlir. Kod təkrar göndərilmir (ödənişli ola bilər)
+            more = _follow_up(m, before, wait, step) if before is not None else []
+            if not more:
+                more = ["SMS yaddaşı doludur, ona görə cavab gələ bilmir. Köhnə mesajları silib "
+                        "yenidən yoxlayın." if _storage_full(m) else
+                        "Cavab hələ gəlməyib. Gələn kimi Mesajlar bölməsində özü görünəcək."]
+            return "\n\n".join([x for x in [first, *more] if x])
+    raise RuntimeError(error)
+
+
+def ussd_cancel(m: ATModem) -> None:
+    m.ussd_more = False
+    m.send("AT+CUSD=2", 5)
