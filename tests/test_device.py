@@ -284,3 +284,14 @@ def test_failed_open_closes_port(patched, monkeypatch):
     with pytest.raises(OSError):
         device._open_serial("COM18")
     assert closed
+
+
+def test_balance_code(patched, monkeypatch):
+    from modemkit import info, telegram
+    assert info.balance("AZERCELL GSM")["code"] == "*111*1*7#" and info.balance("Nar")["code"] == "*100#"
+    mgr, sent = device.Manager(), []
+    assert mgr.connect("auto")["balance"]["code"] == "*111*1*7#"
+    monkeypatch.setattr(device.SerialModem, "ussd", lambda s, c: sent.append(c) or "ok")
+    bot = telegram.Bot("123:" + "a" * 30, {"1"}, mgr)
+    bot.handle("1", "/balans"); bot.handle("1", "/ussd *100*#")
+    assert sent == ["*111*1*7#", "*100*#"]

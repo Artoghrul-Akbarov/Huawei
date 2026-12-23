@@ -81,8 +81,9 @@ class SerialModem:
         s = info.signal(self.m)
         lk = info.lock_status(self.m)
         sim = info.sim_info(self.m)
+        op = info.operator(self.m)
         return {"sim": sim["text"], "sim_hint": sim["hint"], "network": info.network_registration(self.m),
-                "operator": info.operator(self.m) or "-",
+                "operator": op or "-", "balance": info.balance(op),
                 "signal": f"{s['dbm']} dBm ({s['quality']})" if s["dbm"] is not None else s["quality"],
                 "signal_level": info.level(s["dbm"]), "lock": lk["text"],
                 "locked": lk.get("status") in ("1", "3") if lk["supported"] else None,
@@ -137,6 +138,7 @@ class HiLinkModem(HiLink):
     def snapshot(self) -> dict:
         s = super().snapshot()
         return {**s, "kind": self.kind, "network": "-", "signal": s["signal_rssi"],
+                "balance": info.balance(s["operator"]),
                 "locked": None, "attempts": None}
 
     status = snapshot

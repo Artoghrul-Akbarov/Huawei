@@ -78,8 +78,8 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div id="smsmsg" class="hint"></div></div>
 
 <div class="panel"><h2 class="sec">USSD / Balans</h2>
-<div class="send"><input id="code" value="*100#" size="12"><button onclick="ussd()">Sorğu göndər</button></div>
-<pre id="ussdout">—</pre></div>
+<div class="send"><input id="code" value="*100#" size="12" oninput="codeEdited=true"><button onclick="ussd()">Sorğu göndər</button></div>
+<div class="hint" id="ussdnote" style="margin-top:8px"></div><pre id="ussdout">—</pre></div>
 
 <div class="panel"><h2 class="sec">İnternet</h2>
 <div class="send"><input id="apn" placeholder="APN (məs. internet)" size="16"><button onclick="setApn()">APN yaz</button></div>
@@ -107,7 +107,9 @@ async function get(p){const r=await fetch(p);const j=await r.json();if(!j.ok)thr
 async function post(p,b){const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});
  const j=await r.json();if(!j.ok)throw new Error(j.error||"xəta");return j.data;}
 function esc(s){return(s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
-function show(d){for(const k of ["model","imei","firmware","hardware","sim","operator","network","signal"])if(k in d)$(k).textContent=d[k];
+let codeEdited=false;
+function show(d){if(d.balance){if(!codeEdited)$("code").value=d.balance.code;$("ussdnote").textContent=d.balance.note;}
+ for(const k of ["model","imei","firmware","hardware","sim","operator","network","signal"])if(k in d)$(k).textContent=d[k];
  const H=$("simhint");H.textContent=d.sim_hint?d.sim+": "+d.sim_hint:"";H.style.display=d.sim_hint?"block":"none";
  $("mode").textContent=d.mode||"—";const L=$("lock");if("lock"in d){L.textContent=d.lock;L.className=/AÇIQ|Açıq/.test(d.lock)?"lock-off":"lock-on";}
  const bar=$("sigbar");bar.innerHTML="";for(let i=0;i<5;i++){const x=document.createElement("i");x.style.height=(8+i*4)+"px";if(i<(d.signal_level||0))x.className="on";bar.appendChild(x);}

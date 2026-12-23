@@ -17,7 +17,7 @@ HELP = ("Modem botu:\n"
         "/sms — gələn SMS-lər\n"
         "/send NÖMRƏ MƏTN — SMS göndər\n"
         "/ussd KOD — USSD (məs. /ussd *100#)\n"
-        "/balans — *100#\n"
+        "/balans — operatorun balans kodu (Azercell-də 0,10 AZN)\n"
         "/at ƏMR — AT əmri (təhlükəsiz)")
 
 
@@ -70,8 +70,9 @@ class Bot:
             self.mgr.run(lambda m: m.send_sms(num, body))
             return "Göndərildi"
         if cmd in ("/ussd", "/balans"):
-            code = arg if cmd == "/ussd" else "*100#"
-            return self.mgr.run(lambda m: m.ussd(code))
+            if cmd == "/ussd":
+                return self.mgr.run(lambda m: m.ussd(arg))
+            return self.mgr.run(lambda m: m.ussd(m.snapshot()["balance"]["code"]))
         if cmd == "/at":
             return self.mgr.run(lambda m: m.at(arg))
         return "Naməlum əmr. /help"

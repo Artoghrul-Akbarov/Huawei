@@ -118,6 +118,14 @@ def operator(m: ATModem) -> str:
     return r[1] if r else ""
 
 
+def balance(operator_name: str) -> dict:
+    """Operatora uyğun balans kodu. Azercell: azercell.com, 12.2026."""
+    if "azercell" in (operator_name or "").lower():
+        return {"code": "*111*1*7#", "note": "Azercell: hər balans sorğusu 0,10 AZN-dir. Kontur yoxdursa, "
+                                             "cavab gəlməyə bilər. İnternet paketi üçün *100*# pulsuzdur."}
+    return {"code": "*100#", "note": ""}
+
+
 def level(dbm) -> int:
     """0-5 arası siqnal çubuğu."""
     return 0 if dbm is None else 1 + sum(dbm >= x for x in (-100, -90, -80, -70))
