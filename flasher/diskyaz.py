@@ -39,11 +39,31 @@ def huawei_ports():
     except Exception:
         return []
 
+def godload(port, log):
+    """Modemin AT portuna AT^GODLOAD göndərib yükləmə rejiminə salır."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.windll.kernel32
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                              wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    h = k.CreateFileW(f"\\\\.\\COM{port}", 0xC0000000, 0, None, 3, 0, None)   # GENERIC_READ|WRITE, OPEN_EXISTING
+    if h is None or h == wintypes.HANDLE(-1).value:
+        return False
+    try:
+        for cmd in (b"AT^GODLOAD\r", b"AT^DLOAD\r"):   # virtual CDC portda baud önəmsizdir
+            w = wintypes.DWORD(0)
+            k.WriteFile(h, cmd, len(cmd), ctypes.byref(w), None)
+        return True
+    finally:
+        k.CloseHandle(h)
+
 def flash_one(path, port, log):
-    """Bir portda cəhd. Qaytarır: 'ok' | 'rejected' | 'noport' | 'fail'."""
+    """Bir portda cəhd. port boşdursa avtomatik tapır. Qaytarır: 'ok'|'rejected'|'noport'|'fail'."""
     out = []
     try:
-        p = subprocess.Popen([FLASHER, "-p" + str(port), path],
+        args = [FLASHER, path] if not port else [FLASHER, "-p" + str(port), path]
+        p = subprocess.Popen(args,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
         for raw in iter(p.stdout.readline, b""):
             t = raw.decode("cp866", errors="replace"); out.append(t); log(t)
@@ -59,7 +79,8 @@ def flash_one(path, port, log):
         return "noport"
     return "fail"
 
-def run_flash(path, label, port, log, done):
+def run_flash(path, label, port, log, done, switch=True):
+    import time
     if not os.path.exists(FLASHER) or not os.path.exists(path):
         log("XƏTA: lazımi fayllar tapılmadı.\n"); done(); return
     log(f"\n=== {label} ===\n")
@@ -67,10 +88,20 @@ def run_flash(path, label, port, log, done):
     if not ports:
         log("Modem portu tapılmadı. Modem taxılıdırmı? Modem Paneli bağlıdırmı?\n"
             "Portu əl ilə yazıb yenidən cəhd edin (Modem Panelində göstərilən nömrə).\n"); done(); return
-    log("Yoxlanan portlar: COM" + ", COM".join(ports) + "\n")
+    if switch:
+        log("Modem yükləmə rejiminə keçirilir...\n")
+        for pt in ports:
+            try:
+                if godload(pt, log): log(f"COM{pt}: əmr göndərildi\n")
+            except Exception as e:
+                log(f"COM{pt}: {e}\n")
+        log("Modemin yenidən qoşulması gözlənilir (12 san)...\n")
+        time.sleep(12)
+        ports = huawei_ports() or ports        # rejim dəyişəndən sonra portlar dəyişir
+        log("İndiki portlar: COM" + ", COM".join(ports) + "\n")
     res = "noport"
-    for pt in ports:
-        log(f"\n--- COM{pt} ---\n")
+    for pt in [None] + ports:                  # əvvəl avtomatik (yükləmə portu), sonra hər port
+        log(f"\n--- {'avtomatik' if pt is None else 'COM'+pt} ---\n")
         res = flash_one(path, pt, log)
         if res in ("ok", "rejected"):
             break
@@ -79,8 +110,8 @@ def run_flash(path, label, port, log, done):
     elif res == "rejected":
         log("\n✗ Modem bu diski QƏBUL ETMƏDİ (imza yoxlaması). Modemə heç nə yazılmadı — təhlükə yoxdur.\n")
     elif res == "noport":
-        log("\n✗ Yazma portu tapılmadı. Modem yazma rejiminə keçmədi. Heç nə yazılmadı.\n"
-            "Firmware-i necə yazmışdınızsa, həmin üsul/port lazımdır.\n")
+        log("\n✗ Modem yükləmə rejiminə keçmədi, yazıcı portu tapılmadı. Heç nə yazılmadı.\n"
+            "Modem Panelinin tam bağlı olduğundan əmin olun və bir də cəhd edin.\n")
     else:
         log("\n✗ Yazma baş tutmadı. Modemə dəyişiklik olmadı.\n")
     done()
@@ -116,7 +147,15 @@ class App:
         threading.Thread(target=run_flash, args=(path, label, port, self._log, self._done), daemon=True).start()
 
     def do_write(self):
-        if messagebox.askyesno("Təsdiq", "Modem Paneli bağlıdır və modem taxılıdır?\nYazmağa başlayaq?"):
+        if not os.path.exists(ORIG):
+            messagebox.showwarning("Geri-dönüş faylı yoxdur",
+                "Təhlükəsizlik üçün 'original.bin' faylını bu proqramın yanına qoyun.\n"
+                "O olmadan, nəsə alınmasa, modemi geri qaytarmaq çətinləşir. Yazma dayandırıldı.")
+            return
+        if messagebox.askyesno("Təsdiq",
+                "Modem Paneli BAĞLIDIR və modem taxılıdır?\n\n"
+                "Modem yükləmə rejiminə keçib diskə yazılacaq. "
+                "Alınmasa, 'Orijinalı geri yüklə' ilə köhnə vəziyyətə qayıdırsınız.\n\nDavam edək?"):
             self._start(IMAGE, "Proqram diskə yazılır")
 
     def do_restore(self):
