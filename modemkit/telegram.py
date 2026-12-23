@@ -56,7 +56,8 @@ class Bot:
         if cmd == "/status":
             s = self.mgr.run(lambda m: m.snapshot())
             return (f"{s['model']} · {s['mode']}\nIMEI: {s['imei']}\nFirmware: {s['firmware']}\n"
-                    f"SIM: {s['sim']}\nOperator: {s['operator']}\nSiqnal: {s['signal']}\nKilid: {s['lock']}")
+                    f"SIM: {s['sim']}\n" + (f"→ {s['sim_hint']}\n" if s.get("sim_hint") else "") +
+                    f"Operator: {s['operator']}\nSiqnal: {s['signal']}\nKilid: {s['lock']}")
         if cmd == "/sms":
             lst = self.mgr.run(lambda m: m.read_sms())
             if not lst:

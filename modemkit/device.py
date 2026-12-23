@@ -20,6 +20,23 @@ BLOCKED = re.compile(r"\^(NVWR|NVWREX|CIMEI|INFORBU|DATALOCK|CARDLOCK|CARDUNLOCK
 READ_ONLY = re.compile(r"[\w^+]+\?")   # AT^CARDLOCK? kimi oxuma əmrləri təhlükəsizdir
 
 
+MAX_COMMANDS = 10
+NEXT_AT = re.compile(r"\s+(?=AT(?:[+^&]|[IZ]\b|E\d|\s|$))", re.I)
+
+
+def split_commands(text: str) -> list[str]:
+    """Hər sətirdə və ya boşluqla yazılmış AT əmrlərini ayırır; dırnaq içinə toxunmur."""
+    out = []
+    for line in (text or "").splitlines():
+        start = 0
+        for x in NEXT_AT.finditer(line):
+            if line.count('"', 0, x.start()) % 2 == 0:
+                out.append(line[start:x.start()])
+                start = x.end()
+        out.append(line[start:])
+    return [c.strip() for c in out if c.strip()]
+
+
 def ports() -> list[dict]:
     """COM portlar; əmr portu ola biləcək Huawei portları əvvəldə."""
     out = []
@@ -63,7 +80,8 @@ class SerialModem:
     def status(self) -> dict:
         s = info.signal(self.m)
         lk = info.lock_status(self.m)
-        return {"sim": info.sim_status(self.m), "network": info.network_registration(self.m),
+        sim = info.sim_info(self.m)
+        return {"sim": sim["text"], "sim_hint": sim["hint"], "network": info.network_registration(self.m),
                 "operator": info.operator(self.m) or "-",
                 "signal": f"{s['dbm']} dBm ({s['quality']})" if s["dbm"] is not None else s["quality"],
                 "signal_level": info.level(s["dbm"]), "lock": lk["text"],
@@ -75,12 +93,22 @@ class SerialModem:
     def ussd(self, c): return messaging.ussd(self.m, c)
 
     def at(self, cmd: str) -> str:
-        cmd = (cmd or "").strip()
-        if not re.fullmatch(r"[Aa][Tt][\x20-\x7e]{0,200}", cmd):
-            raise ValueError("Əmr AT ilə başlamalı və bir sətir olmalıdır")
-        if BLOCKED.search(cmd) and not READ_ONLY.fullmatch(cmd):
-            raise ValueError("Bu əmr bağlıdır: modemi/SIM-i korlaya və ya kod cəhdini xərcləyə bilər")
-        return self.m.send(cmd, 15) or "(cavab yoxdur)"
+        """Bir və ya bir neçə əmr. Hamısı əvvəlcə yoxlanır: biri bağlıdırsa, heç biri getmir."""
+        cmds = split_commands(cmd)
+        if not cmds:
+            raise ValueError("AT əmri yazın")
+        if len(cmds) > MAX_COMMANDS:
+            raise ValueError(f"Bir dəfəyə ən çox {MAX_COMMANDS} əmr göndərmək olar")
+        for c in cmds:
+            if not re.fullmatch(r"[Aa][Tt][\x20-\x7e]{0,200}", c):
+                raise ValueError(f"Əmr AT ilə başlamalıdır: {c[:40]}")
+            if BLOCKED.search(c) and not READ_ONLY.fullmatch(c):
+                raise ValueError(f"Bu əmr bağlıdır: {c[:40]}\nModemi/SIM-i korlaya və ya kod cəhdini "
+                                 "xərcləyə bilər. Heç nə göndərilmədi.")
+        answers = [self.m.send(c, 15) or "(cavab yoxdur)" for c in cmds]
+        if len(cmds) == 1:
+            return answers[0]
+        return "\n\n".join(f"> {c}\n{re.sub(chr(10) + '{2,}', chr(10), a)}" for c, a in zip(cmds, answers))
 
     def unlock(self, code: str) -> dict:
         """Operatordan alınmış kodu BİR dəfə yoxlayır. Kod hesablamır, təkrar cəhd etmir."""

@@ -143,3 +143,40 @@ def test_dialups(monkeypatch, tmp_path):
     assert connection.dialups() == ["Modem Az", "VPN"]
     with pytest.raises(RuntimeError):
         connection.connect("/disconnect")
+
+
+def test_at_many(patched, monkeypatch):
+    m = device.SerialModem("COM18")
+    sent, real = [], m.m.send
+    monkeypatch.setattr(m.m, "send", lambda c, t=3: sent.append(c) or real(c, t))
+    want = ["AT+CPIN?", "AT^HWVER", "AT^CARDLOCK?"]
+    for sep in (" ", "\n", "\r\n"):
+        sent.clear()
+        r = m.at(sep.join(want))
+        assert sent == want and "> AT+CPIN?\n+CPIN: READY\nOK" in r
+    sent.clear()
+    for bad in ('AT+CPIN? AT^CARDLOCK="12345678"', "AT+CPIN?\nAT+CPIN=1234", "AT+CSQ\nsalam",
+                "\n".join(["AT"] * 11), "", "AT+CPIN?;+CLCK=1"):
+        with pytest.raises(ValueError):
+            m.at(bad)
+    assert sent == []                                  # biri bağlıdırsa, heç biri getmir
+    assert device.split_commands('AT+X="a AT+Y" AT+Z') == ['AT+X="a AT+Y"', "AT+Z"]
+
+
+@pytest.mark.parametrize("reply,text,hint", [
+    ("+CME ERROR: 13", "SIM oxunmur (kod 13)", "kontakt"), ("+CME ERROR: 10", "SIM taxılmayıb (kod 10)", "taxın"),
+    ("+CME ERROR: SIM not inserted", "SIM taxılmayıb", "taxın"), ("+CME ERROR: 14", "SIM hazırlanır (kod 14)", "gözlə"),
+    ("ERROR", "SIM oxunmur", "adapter"), ("+CPIN: SIM PIN\n\nOK", "PIN kodu istəyir", "PIN"),
+    ("+CPIN: SIM PUK\n\nOK", "PUK kodu istəyir", "operator"), ("+CPIN: PH-NET PIN\n\nOK", "Operator kilidi", "Unlock"),
+    ("+CPIN: READY\n\nOK", "SIM hazırdır", ""), ("", "SIM vəziyyəti naməlum", "yenidən")])
+def test_sim_reason(reply, text, hint):
+    from modemkit import info
+    r = info.sim_info(types.SimpleNamespace(send=lambda c: reply))
+    assert r["text"] == text and (hint in r["hint"] if hint else r["hint"] == "")
+
+
+def test_open_lock_text():
+    from modemkit import info
+    f = lambda v: info.lock_status(types.SimpleNamespace(value=lambda c: v))["text"]
+    assert f("^CARDLOCK: 2,0,0") == "AÇIQ"
+    assert "qalan cəhd: 7" in f("^CARDLOCK: 1,7,0")

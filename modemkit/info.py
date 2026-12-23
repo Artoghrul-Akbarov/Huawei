@@ -34,15 +34,50 @@ def signal(m: ATModem) -> dict:
     return {"raw": raw, "csq": csq, "dbm": dbm, "quality": q}
 
 
+# Hər hal üçün: (paneldəki qısa mətn, nə etmək lazımdır)
+SIM = {
+    "ready": ("SIM hazırdır", ""),
+    "pin": ("PIN kodu istəyir", "SIM-i telefona taxıb PIN sorğusunu söndürün, sonra modemə qaytarın."),
+    "puk": ("PUK kodu istəyir", "SIM bloklanıb. PUK kodunu operatordan alın, təxmini kod yazmayın."),
+    "netlock": ("Operator kilidi", "Modem bu operatorun SIM-ini qəbul etmir. Unlock kodu lazımdır."),
+    "absent": ("SIM taxılmayıb", "Modemi USB-dən çıxarın, SIM-i taxın və yenidən qoşun."),
+    "failure": ("SIM oxunmur", "SIM taxılmayıb və ya kontakt yoxdur. Modemi USB-dən çıxarın, SIM-in "
+                "istiqamətini və adapteri yoxlayın, kontaktları quru parça ilə silib yenidən qoşun. "
+                "Kömək etməsə, başqa SIM ilə yoxlayın."),
+    "busy": ("SIM hazırlanır", "10-20 saniyə gözləyib \"Yenilə\" basın."),
+    "unknown": ("SIM vəziyyəti naməlum", "Modemi çıxarıb yenidən qoşun və \"Yenilə\" basın."),
+}
+CME = {"10": "absent", "11": "pin", "12": "puk", "13": "failure", "14": "busy", "15": "failure"}
+
+
+def sim_info(m: ATModem) -> dict:
+    """SIM vəziyyəti və oxunmursa, səbəbi. Yalnız oxuyur."""
+    r = m.send("AT+CPIN?").upper()
+    cme = re.search(r"\+CME ERROR:\s*(\d+)", r)
+    if cme:
+        key = CME.get(cme[1], "unknown")
+    elif "NOT INSERTED" in r:
+        key = "absent"
+    elif "SIM BUSY" in r:
+        key = "busy"
+    elif "READY" in r:
+        key = "ready"
+    elif re.search(r"PH-\w+ P[IU][NK]", r):
+        key = "netlock"
+    elif "SIM PUK" in r:
+        key = "puk"
+    elif "SIM PIN" in r:
+        key = "pin"
+    elif "ERROR" in r:
+        key = "failure"
+    else:
+        key = "unknown"
+    text, hint = SIM[key]
+    return {"text": text + (f" (kod {cme[1]})" if cme else ""), "hint": hint}
+
+
 def sim_status(m: ATModem) -> str:
-    r = m.send("AT+CPIN?")
-    if "READY" in r:
-        return "SIM hazırdır"
-    if "SIM PUK" in r:
-        return "PUK kodu istəyir"
-    if "SIM PIN" in r:
-        return "PIN kodu istəyir"
-    return "SIM yoxdur / oxunmur"
+    return sim_info(m)["text"]
 
 
 def network_registration(m: ATModem) -> str:
@@ -70,7 +105,7 @@ def lock_status(m: ATModem) -> dict:
     text = {"1": "KİLİDLİ (kod tələb olunur)", "2": "AÇIQ",
             "3": "KİLİDLİ (kod cəhdləri bitib)"}.get(status, f"naməlum status {status}")
     return {"supported": True, "status": status, "attempts_left": attempts,
-            "text": f"{text}, qalan cəhd: {attempts}"}
+            "text": f"{text}, qalan cəhd: {attempts}" if status == "1" else text}
 
 
 def hardware(m: ATModem) -> str:

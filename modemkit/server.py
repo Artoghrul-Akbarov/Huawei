@@ -24,7 +24,7 @@ PAGE = """<!doctype html><html lang="az"><head><meta charset="utf-8">
 header{background:#111a2e;padding:14px 20px;border-bottom:1px solid #1e2b45;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 header h1{font-size:17px;margin:0;letter-spacing:.5px}.badge{font-size:12px;color:#8aa0c0;border:1px solid #28395c;border-radius:20px;padding:3px 10px}
 .bar{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-select,input{background:#0b1220;border:1px solid #28395c;color:#e6edf6;border-radius:8px;padding:8px 10px;font-size:14px}
+select,input,textarea{background:#0b1220;border:1px solid #28395c;color:#e6edf6;border-radius:8px;padding:8px 10px;font-size:14px}
 button{background:#2f6bff;border:0;color:#fff;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
 button:hover{background:#4a80ff}button.sec{background:#1e2b45}button.sec:hover{background:#28395c}
 #status{font-size:13px;color:#8aa0c0}main{padding:18px;max-width:1000px;margin:0 auto}
@@ -37,7 +37,8 @@ button:hover{background:#4a80ff}button.sec{background:#1e2b45}button.sec:hover{b
 .row:last-child{border:0}.row b{color:#fff;text-align:right;word-break:break-all}
 .sig{display:flex;gap:4px;align-items:flex-end;height:26px}.sig i{width:7px;background:#28395c;border-radius:2px}.sig i.on{background:#39d98a}
 .lock-on{color:#ffb020}.lock-off{color:#39d98a}
-.send{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.send input.t{flex:1;min-width:180px}
+.send{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.send .t{flex:1;min-width:180px}textarea{font-family:Consolas,monospace;resize:vertical}
+#simhint{display:none;margin-top:14px;border-color:#ffb020;color:#ffd48a;font-size:14px}
 .msg{background:#111a2e;border:1px solid #1e2b45;border-radius:12px;padding:12px;margin-bottom:8px}
 .msg .meta{font-size:12px;color:#8aa0c0;display:flex;justify-content:space-between;margin-bottom:6px}
 pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;white-space:pre-wrap;margin:8px 0 0;font-size:13px}
@@ -63,6 +64,7 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <div class="row"><span>Siqnal</span><b id="signal">—</b></div>
 <div class="row"><span>Güc</span><span class="sig" id="sigbar"></span></div>
 <div class="row"><span>Kilid</span><b id="lock">—</b></div></div></div>
+<div class="card" id="simhint"></div>
 <div class="send"><button class="sec" onclick="load()">Yenilə</button>
 <button class="sec" id="unlockbtn" style="display:none" onclick="unlock()">Kodla aç</button>
 <button class="sec" id="combtn" style="display:none" onclick="toCom()">COM rejiminə keçir</button></div></div>
@@ -84,7 +86,8 @@ pre{background:#0b1220;border:1px solid #1e2b45;border-radius:10px;padding:12px;
 <pre id="netout">Qeyd: faktiki internet qoşulması Windows-dakı bir şəbəkə bağlantısını (və ya Mobile Partner) tələb edir.</pre></div>
 
 <div class="panel"><h2 class="sec">AT konsol <span class="hint">(təhlükəli əmrlər bağlıdır)</span></h2>
-<div class="send"><input id="at" class="t" value="ATI" placeholder="AT əmri"><button onclick="atrun()">Göndər</button></div>
+<div class="hint">Bir neçə əmri birdən yaza bilərsiniz, ardıcıl göndəriləcək. Enter göndərir, Shift+Enter yeni sətir açır.</div>
+<div class="send"><textarea id="at" class="t" rows="3" spellcheck="false" placeholder="AT əmri" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();atrun();}">ATI</textarea><button onclick="atrun()">Göndər</button></div>
 <pre id="atout">—</pre></div>
 
 <div class="panel"><h2 class="sec">Telegram bot</h2>
@@ -103,6 +106,7 @@ async function post(p,b){const r=await fetch(p,{method:"POST",headers:{"Content-
  const j=await r.json();if(!j.ok)throw new Error(j.error||"xəta");return j.data;}
 function esc(s){return(s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
 function show(d){for(const k of ["model","imei","firmware","hardware","sim","operator","network","signal"])if(k in d)$(k).textContent=d[k];
+ const H=$("simhint");H.textContent=d.sim_hint?d.sim+": "+d.sim_hint:"";H.style.display=d.sim_hint?"block":"none";
  $("mode").textContent=d.mode||"—";const L=$("lock");if("lock"in d){L.textContent=d.lock;L.className=/AÇIQ|Açıq/.test(d.lock)?"lock-off":"lock-on";}
  const bar=$("sigbar");bar.innerHTML="";for(let i=0;i<5;i++){const x=document.createElement("i");x.style.height=(8+i*4)+"px";if(i<(d.signal_level||0))x.className="on";bar.appendChild(x);}
  $("unlockbtn").style.display=d.locked?"inline-block":"none";$("combtn").style.display=d.kind==="HiLink"?"inline-block":"none";}
