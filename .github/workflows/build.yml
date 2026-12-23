@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install deps
-        run: pip install -r requirements.txt pyinstaller pytest
+        run: pip install -r requirements.txt pyinstaller pytest pycdlib
       - name: Test
         run: python -m pytest -q
       - name: Build exe
@@ -28,9 +28,23 @@ jobs:
             if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "$t bitmedi" }
             if ($p.ExitCode -ne 0) { throw "$t exit code $($p.ExitCode)" }
           }
+      - name: Build dashboard image
+        run: python flasher/make_dashboard.py dist/HuaweiModem.exe dist
+      - name: Build flasher exe
+        run: pyinstaller --onefile --windowed --name DiskYaz --add-data "flasher/balong_flash.exe;." --add-data "dist/dashboard.bin;." flasher/diskyaz.py
+      - name: Smoke test flasher
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\DiskYaz.exe -ArgumentList '--selftest' -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "DiskYaz selftest bitmedi" }
+          if ($p.ExitCode -ne 0) { throw "DiskYaz selftest exit code $($p.ExitCode)" }
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: HuaweiModem v0.1.${{ github.run_number }}
-          files: dist/HuaweiModem.exe
+          files: |
+            dist/HuaweiModem.exe
+            dist/DiskYaz.exe
+            dist/dashboard.iso

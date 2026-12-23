@@ -1,0 +1,4 @@
+DiskYaz modemin disk (dashboard) hissəsinə yazmaq üçün aşağıdakılardan istifadə edir:
+- balong_flash (muəllif forth32, GPLv3) — Balong çipli modemlər üçün yazıcı. Mənbə: github.com/forth32/balongflash
+- HUAWEI DataCard Driver (Huawei tərəfindən pulsuz yayılır) — disk obrazının içində.
+dashboard.iso və dashboard.bin CI zamanı HuaweiModem.exe-dən yenidən yığılır (flasher/make_dashboard.py).
