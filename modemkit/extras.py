@@ -243,3 +243,32 @@ def set_forwarding(modem, reason, num: str) -> dict:
     if not r or r["active"] != bool(num):
         raise RuntimeError("Operator dəyişikliyi təsdiqləmədi. Bir az sonra yenidən yoxlayın.")
     return {"reason": reason, "text": FORWARD[reason], **r}
+
+
+# Portların tərkibi (yalnız oxuma) — diskin və kart oxuyucunun açıq olub-olmadığını göstərir
+PORT_NAMES = {
+    "1": "Modem (3G)", "2": "PCUI", "3": "DIAG", "4": "NMEA", "5": "GPS",
+    "7": "GPS kontrol", "9": "Şəbəkə kartı (RNDIS)", "10": "Modem (4G)",
+    "12": "PCUI (4G)", "13": "DIAG (4G)", "14": "GPS (4G)", "16": "Şəbəkə (NCM)",
+    "A": "Bluetooth", "A1": "Disk (CD-ROM, dashboard)", "A2": "Kart oxuyucu (microSD)",
+}
+
+def composition(modem) -> dict:
+    """Modemin hazırkı port tərkibini oxuyur. Heç nə dəyişmir."""
+    m = modem.m
+    cur = m.value("AT^SETPORT?")                 # məs: ^SETPORT:A1,A2;10,12,16,A1,A2
+    avail = m.value("AT^SETPORT=?")              # dəstəklənən portların siyahısı
+    active = ""
+    if ":" in cur:
+        cur = cur.split(":", 1)[1]
+    active = cur.split(";")[-1] if ";" in cur else cur
+    codes = [c.strip().upper() for c in active.split(",") if c.strip()]
+    ports = [{"code": c, "name": PORT_NAMES.get(c, c)} for c in codes]
+    supported = "SETPORT" in (avail or "") or bool(codes)
+    return {
+        "supported": supported,
+        "raw": cur.strip(),
+        "ports": ports,
+        "cdrom": "A1" in codes,                  # disk (dashboard) açıqdır?
+        "sdcard": "A2" in codes,                 # kart oxuyucu açıqdır?
+    }

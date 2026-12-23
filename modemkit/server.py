@@ -51,7 +51,7 @@ def _inbox(items: list[dict]) -> list[dict]:
 
 MON = Monitor(MGR, _notify, CONFIG.parent / "seen.json", _on_call)
 READS = {"/api/ports", "/api/link", "/api/status", "/api/sms", "/api/net", "/api/bot",
-         "/api/radio", "/api/contacts", "/api/forward", "/api/settings", "/api/call", "/api/voice", "/api/phone"}   # qalan hər şey yalnız POST
+         "/api/radio", "/api/contacts", "/api/forward", "/api/settings", "/api/call", "/api/voice", "/api/phone", "/api/composition"}   # qalan hər şey yalnız POST
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -85,6 +85,8 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.to_com()
         if path == "/api/status":
             return MGR.run(lambda m: m.snapshot())
+        if path == "/api/composition":
+            return MGR.run(extras.composition)
         if path == "/api/sms":
             return _inbox(MGR.run(lambda m: m.read_sms()))
         if path == "/api/sms/send":
