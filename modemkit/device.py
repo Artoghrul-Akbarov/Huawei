@@ -59,11 +59,22 @@ class SerialModem:
             if not (self.m.ok("AT") or self.m.ok("AT")):
                 raise RuntimeError(f"{port} cavab vermir. 'PC UI' adlı portu seçin.")
             self.m.send("ATE0")
-            self.m.send("AT^CURC=0")      # öz-özünə gələn ^RSSI və s. bildirişləri söndür
             self.m.send("AT+COPS=3,0")    # operator adı mətnlə gəlsin
+            self._enable_stk()            # Asan İmza kimi proaktiv SIM sorğuları porta gəlsin
         except Exception:
             self.m.close()
             raise
+
+    def _enable_stk(self) -> None:
+        """SIM Toolkit-i aç ki, SIM-in öz-özünə göndərdiyi sorğular (məs. Asan İmza)
+        menyu açmadan ^STIN bildirişi kimi porta gəlsin. Alınmasa, sükutla keç."""
+        try:
+            r = self.m.value("AT^STSF?")
+            if re.search(r"\^STSF:\s*0", r) and not self.m.ok("AT^STSF=1,0"):
+                self.m.ok("AT^STSF=1")
+            self.m.send("AT^CURC=1")      # ^STIN kimi bildirişlər aktiv olsun
+        except Exception:
+            pass
 
     def snapshot(self) -> dict:
         d = info.identify(self.m)

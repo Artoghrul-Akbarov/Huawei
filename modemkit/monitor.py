@@ -6,8 +6,22 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+import re
 from . import extras
 from .messaging import storage
+
+STIN_KIND = re.compile(r"\^STIN:\s*(\d+)")
+
+
+def _stk_pending(m) -> bool:
+    """SIM menyusu açıq deyilsə də, SIM-in proaktiv sorğusu (mətn/giriş/zəng) varsa göstər."""
+    if not m or not m.stin:
+        return False
+    for ln in m.stin:
+        r = STIN_KIND.search(ln)
+        if r and int(r[1]) in (1, 2, 3, 4):      # text / get input / get inkey / set up call
+            return True
+    return bool(m.stk_on)
 
 
 def sms_time(s: str) -> float:
@@ -37,7 +51,7 @@ class Monitor:
     def state(self) -> dict:
         m = getattr(self.mgr.modem, "m", None)
         return {"call": self.call, "events": self.events[-30:], "event_id": self.count, "sms_id": self.box_id,
-                "stk": bool(m and m.stk_on and m.stin)}
+                "stk": _stk_pending(m)}
 
     def _save(self):
         self.saved = time.time()
