@@ -88,7 +88,7 @@ class SerialModem:
         sim = info.sim_info(self.m)
         op = info.operator(self.m)
         return {"sim": sim["text"], "sim_hint": sim["hint"], "network": info.network_registration(self.m),
-                "operator": op or "-", "balance": info.balance(op),
+                "operator": op or "-", "balance": info.balance(op), "tech": info.net_tech(self.m),
                 "signal": f"{s['dbm']} dBm ({s['quality']})" if s["dbm"] is not None else s["quality"],
                 "signal_level": info.level(s["dbm"]), "lock": lk["text"],
                 "locked": lk.get("status") in ("1", "3") if lk["supported"] else None,

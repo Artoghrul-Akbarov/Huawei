@@ -80,6 +80,15 @@ def sim_status(m: ATModem) -> str:
     return sim_info(m)["text"]
 
 
+def net_tech(m: ATModem) -> str:
+    """Hazırkı şəbəkə texnologiyası: 2G / 3G. ^SYSINFO-nun sys_mode/submode sahəsindən."""
+    r = re.search(r"\^SYSINFO:\s*\d+,\d+,\d+,(\d+),\d+(?:,\d+,(\d+))?", m.value("AT^SYSINFO"))
+    if not r:
+        return "-"
+    sub = {"1": "2G", "2": "2G", "3": "E", "4": "3G", "5": "H", "6": "H", "7": "H", "9": "H"}.get(r[2] or "")
+    return sub or {"3": "2G", "5": "3G"}.get(r[1], "-")
+
+
 def network_registration(m: ATModem) -> str:
     """AT+CREG? -> şəbəkəyə qeydiyyat vəziyyəti."""
     r = m.value("AT+CREG?")

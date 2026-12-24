@@ -174,7 +174,7 @@ function recentApps(){closeShade();const r=$("rec");if(r.classList.contains("on"
 const icon=k=>{const b=k==="msg"?unread():k==="phone"?missed():0;return `<button class="app" onclick="openApp('${k}')"><div class="ic" style="background:${APPS[k][2]}">${I(APPS[k][1])}${b?`<span class="bdg">${b}</span>`:""}</div><span class="n">${APPS[k][0]}</span></button>`;};
 function drawHome(){const d=new Date();$("home").innerHTML=`<div class="clock"><b id="hclk">${hm(d)}</b><span>${DAY[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}</span><div class="simline">${E(S.on?(S.snap?.sim_hint?S.snap.sim:S.snap?.operator||""):S.note||"Modem axtarılır...")}</div></div><div class="grid">${GRID.map(icon).join("")}</div><div class="dock">${DOCK.map(icon).join("")}</div>`;}
 function drawBar(){const d=new Date();$("sclk").textContent=hm(d);if($("hclk"))$("hclk").textContent=hm(d);const lv=S.on?S.snap?.signal_level||0:0;$("sbars").innerHTML=[4,6,8,9.500,11].map((h,i)=>`<i style="height:${h}px" class="${i<lv?"on":""}"></i>`).join("");
- $("stech").textContent=!S.on?"Modem yoxdur":S.snap?.operator&&S.snap.operator!=="-"?S.snap.operator:"SIM yoxdur";$("sico").textContent=(unread()?"✉ ":"")+(missed()?"☎ ":"")+(S.ui.mute?"🔕":"");}
+ $("stech").textContent=!S.on?"Modem yoxdur":S.snap?.operator&&S.snap.operator!=="-"?S.snap.operator+(S.snap.tech&&S.snap.tech!=="-"?" · "+S.snap.tech:""):"SIM yoxdur";$("sico").textContent=(unread()?"✉ ":"")+(missed()?"☎ ":"")+(S.ui.mute?"🔕":"");}
 let bat=null;navigator.getBattery?.().then(b=>{const f=()=>{$("sbat").textContent=Math.round(b.level*100)+"%";};f();b.onlevelchange=f;}).catch(()=>{});
 setInterval(drawBar,1000);
 function theme(){$("phone").classList.toggle("dark",S.ui.dark);$("wall").className="w"+S.ui.wall;}
