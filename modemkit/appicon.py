@@ -57,4 +57,4 @@ if __name__ == "__main__":
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else "assets/app.ico"
     save_ico(out)
-    print("yazıldı:", out)
+    print("icon written:", out)
