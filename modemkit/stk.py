@@ -86,10 +86,16 @@ def open_menu(modem) -> dict:
         raise RuntimeError("Modem SIM menyusunu dəstəkləmir")
     if r[1] == "0" and not (m.ok("AT^STSF=1,0") or m.ok("AT^STSF=1")):
         raise RuntimeError("SIM menyusu açılmadı")
-    s = _get(m, 0, 0)
-    if not s and r[1] == "0":
-        s = _wait(m, 8)
-        s = s if s.get("cmd") == 0 else None
+    s = None
+    if m.stin:                               # gözləyən proaktiv sorğu (məs. Asan İmza PIN) varsa, onu göstər
+        p = _wait(m, 2)
+        if p.get("cmd") in KINDS:
+            s = p
+    if s is None:
+        s = _get(m, 0, 0)
+        if not s and r[1] == "0":
+            s = _wait(m, 8)
+            s = s if s.get("cmd") == 0 else None
     if not s:
         raise RuntimeError("SIM menyusu hələ oxunmur. Modemi çıxarıb yenidən taxın və təkrar açın. "
                            "Yenə alınmasa, bu SIM-də menyu yoxdur.")

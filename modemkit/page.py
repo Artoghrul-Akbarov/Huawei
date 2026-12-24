@@ -315,9 +315,17 @@ async function botOpt(k){const b=S.bot,r=await tr(()=>req("/api/bot/options",{no
 async function botOn(){const r=await tr(()=>req("/api/bot/start",{token:$("bk").value,allowed:$("bi").value}),"Bot işə düşür");if(r){S.bot=r;V.bot.show();setTimeout(async()=>{S.bot=await req("/api/bot").catch(()=>S.bot);if(cur()?.[0]==="bot"&&!$("bk").value)V.bot.show();},3500);}}
 function unlockDlg(){dlg("Kilidi aç","Operatordan aldığınız kodu yazın. Hər səhv kod bir cəhd aparır.",[["Ləğv et"],["Aç",()=>{const c=$("uk").value.trim();if(!c)return false;tr(()=>req("/api/unlock",{code:c})).then(r=>r&&toast(r.text));}]],`<input id="uk" inputmode="numeric" aria-label="Kod">`);}
 async function atRun(){const o=$("ao");o.textContent="...";try{o.textContent=await req("/api/at",{cmd:$("ac").value});}catch(e){o.textContent=e.message;}}
-let stkBusy=false;async function stkRun(p,b){if(stkBusy)return;stkBusy=true;S.stk=null;redraw("stk");try{S.stk=await req("/api/stk/"+p,b||{});}catch(e){S.stk={err:e.message};}stkBusy=false;redraw("stk");}
+let stkBusy=false,stkDlg=false;const STKACT=["menu","text","input","call"];
+async function stkRun(p,b){if(stkBusy)return;stkBusy=true;S.stk=null;redraw("stk");try{S.stk=await req("/api/stk/"+p,b||{});}catch(e){S.stk={err:e.message};}stkBusy=false;redraw("stk");stkReflect();}
 const stkAns=(a,d)=>stkRun("answer",{cmd:S.stk.cmd,idx:S.stk.idx,action:a,data:d===undefined?"":d});
 function stkPin(){const v=($("si").value||"").trim();if(!v)return;ask("PIN göndərilsin?","Səhv PIN Asan İmza cəhdini xərcləyə bilər, bir neçə səhvdən sonra bloklana bilər. Yalnız bir dəfə göndərilir.","Göndər",()=>stkAns("ok",v));}
+function stkReflect(){const s=S.stk;if(s&&!s.err&&STKACT.includes(s.kind)){if(cur()?.[0]!=="stk")stkPopup();}else if(stkDlg){stkDlg=false;closeDlg();}}
+function stkPopup(){const s=S.stk;if(!s||s.err||!STKACT.includes(s.kind))return;stkDlg=true;onDlgClose=()=>{stkDlg=false;};const t=s.title||"SIM sorğusu";
+ if(s.kind==="menu")dlg("SIM sorğusu",t,[["Ləğv et",()=>{stkPop("cancel");return false;}]],`<div class="card">${s.items.map(i=>li(i.text,"",{f:`stkPop('ok',${i.id})`})).join("")}</div>`);
+ else if(s.kind==="text")dlg("SIM sorğusu",t,[["Ləğv et",()=>{stkPop("cancel");return false;}],["Tamam",()=>{stkPop("ok");return false;}]]);
+ else if(s.kind==="input")dlg("SIM sorğusu",t,[["Ləğv et",()=>{stkPop("cancel");return false;}],["Göndər",()=>{const v=($("si").value||"").trim();if(v)stkPop("ok",v);return false;}]],`${s.secret?`<div class="note red">Diqqət: səhv PIN Asan İmza cəhdini xərcləyə bilər, bir neçə səhvdən sonra bloklana bilər. Düzgün yazdığından əmin ol.</div>`:""}<input id="si" ${s.secret?'type="password" inputmode="numeric"':""} maxlength="${s.max}" aria-label="Cavab">`);
+ else dlg("SIM sorğusu","SIM zəng etmək istəyir",[["Ləğv et",()=>{stkPop("cancel");return false;}]]);}
+async function stkPop(action,data){const s=S.stk;if(!s||stkBusy)return;stkBusy=true;$("dlg").innerHTML=`<div class="spin" style="margin:24px auto"></div>`;try{S.stk=await req("/api/stk/answer",{cmd:s.cmd,idx:s.idx,action,data:data===undefined?"":data});}catch(e){stkBusy=false;toast(e.message);S.stk=s;stkPopup();return;}stkBusy=false;redraw("stk");stkReflect();}
 async function stkOff(){await tr(()=>req("/api/stk/close",{}),"SIM menyusu söndürüldü");S.stk=null;back();}
 /* ---------- canlı əlaqə ---------- */
 function setPhone(d){S.calls=d.calls;S.sent=d.sent;S.read=new Set([...S.read,...d.read]);S.ui=d.ui;S.rev=d.rev;theme();drawBar();}
@@ -329,7 +337,7 @@ async function poll(){try{const d=await req("/api/link");S.note=d.note||"";if(d.
  if(d.seq!==S.seq){S.seq=d.seq;S.on=d.connected;S.snap=d.snapshot;S.radio=S.fwd=S.stk=null;S.sms_id=-1;if(S.on){loadContacts();loadRadio();setTimeout(loadSnap,8000);}else{S.sms=null;S.contacts=[];if(S.call.state!=="idle"&&!dialing)setCall({state:"idle"});}drawBar();redraw("settings","about","net","contacts","msg","balance");}
  if(S.on&&d.sms_id!==S.sms_id&&d.sms_id>0){S.sms_id=d.sms_id;loadSms();}
  const w=d.events.filter(e=>e.kind==="warn").pop();S.warn=w&&(S.sms||[]).length>5?w.text:"";
- if((d.call||d.live)&&S.call.state==="idle"&&!dialing)callPoll();if(d.stk&&!stkBusy&&(!S.stk||S.stk.kind==="end")&&S.call.state==="idle"){if(cur()?.[0]!=="stk")openApp("stk");stkRun("next");}
+ if((d.call||d.live)&&S.call.state==="idle"&&!dialing)callPoll();if(d.stk&&!stkBusy&&(!S.stk||S.stk.kind==="end"||S.stk.err)&&S.call.state==="idle"){stkRun("next");}
  if($("shade").classList.contains("on"))drawShade();if(!cur())drawHome();}catch(e){S.on=false;S.note=e.message;S.seq=-1;drawBar();if(!cur())drawHome();}setTimeout(poll,1500);}
 let cp=false;async function callPoll(){if(cp||dialing)return;cp=true;const c=await req("/api/call").catch(()=>null);if(c&&!dialing)setCall(c);cp=false;}
 setInterval(()=>{if(S.call.state!=="idle")callPoll();},1500);
