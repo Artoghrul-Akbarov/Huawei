@@ -80,13 +80,8 @@ def shutting_down() -> bool:
 
 
 def picture():
-    from PIL import Image, ImageDraw
-    im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((2, 2, 61, 61), 14, fill=(47, 107, 255, 255))
-    for i in range(4):
-        d.rounded_rectangle((13 + i * 10, 42 - i * 9, 19 + i * 10, 50), 2, fill="white")
-    return im
+    from . import appicon
+    return appicon.render(64)
 
 
 class App:

@@ -17,8 +17,10 @@ jobs:
         run: pip install -r requirements.txt pyinstaller pytest pycdlib
       - name: Test
         run: python -m pytest -q
+      - name: Build icon
+        run: python -m modemkit.appicon assets/app.ico
       - name: Build exe
-        run: pyinstaller --onefile --windowed --hidden-import pystray._win32 --collect-all sounddevice --name HuaweiModem run_panel.py
+        run: pyinstaller --onefile --windowed --icon assets/app.ico --hidden-import pystray._win32 --collect-all sounddevice --name HuaweiModem run_panel.py
       - name: Smoke test
         shell: pwsh
         run: |
@@ -31,7 +33,7 @@ jobs:
       - name: Build dashboard image
         run: python flasher/make_dashboard.py dist/HuaweiModem.exe dist
       - name: Build flasher exe
-        run: pyinstaller --onefile --windowed --name DiskYaz --add-data "flasher/balong_flash.exe;." --add-data "dist/dashboard.bin;." flasher/diskyaz.py
+        run: pyinstaller --onefile --windowed --icon assets/app.ico --name DiskYaz --add-data "flasher/balong_flash.exe;." --add-data "dist/dashboard.bin;." flasher/diskyaz.py
       - name: Smoke test flasher
         shell: pwsh
         run: |
