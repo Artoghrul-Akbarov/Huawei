@@ -109,8 +109,9 @@ def pending(modem) -> dict:
 
 
 def diag(modem) -> dict:
-    """Diaqnostika: STK-nı aç, portu boşalt, SIM-dən gələn bütün STK sətirlərini qaytar.
-    Asan İmza girişini 2G-də başladıqdan sonra bu çağırılır — modem nə göndərir, görünür."""
+    """Diaqnostika: STK-nı aç, ~15 saniyə gözlə; SIM-dən ^STIN gələndə onun MƏZMUNUNU
+    ^STGI ilə OXU (yalnız oxu — heç nə cavab göndərmir, PIN cəhdi xərclənmir) və göstər.
+    Asan İmza girişini 2G-də başladıqdan sonra bu düymə basılır."""
     m = _at(modem)
     stsf = m.value("AT^STSF?")
     m.send("AT^CURC=1")
@@ -118,9 +119,24 @@ def diag(modem) -> dict:
     if r and r[1] == "0":
         if not (m.ok("AT^STSF=1,0") or m.ok("AT^STSF=1")):
             m.ok("AT^STSF=1,1")
-    m.send("AT")                       # portu boşalt: gözləyən bildirişlər tutulsun
+    seen, probe = [], []
+    end = time.monotonic() + 15
+    while time.monotonic() < end and not probe:
+        m.capture(m.read_until(re.compile(r"\^STIN:[^\n]*\n"), 2))
+        if not m.stin:
+            m.send("AT")                      # portu boşalt
+        while m.stin:
+            rr = STIN.search(m.stin.pop(0))
+            if not rr:
+                continue
+            t, idx = int(rr[1]), int(rr[2] or 0)
+            seen.append(t)
+            if t == 99:
+                continue
+            for cmd in (f"AT^STGI={t}", f"AT^STGI={t},{idx}"):   # yalnız oxu
+                probe.append(f"> {cmd}\n{m.send(cmd, 8).strip()}")
     return {"stsf": stsf.strip() or "-", "curc": m.value("AT^CURC?").strip() or "-",
-            "stin": list(m.stin), "stk_on": bool(m.stk_on),
+            "seen": seen, "probe": probe, "stin": list(m.stin),
             "log": list(m.stk_log)}
 
 
