@@ -59,7 +59,9 @@ def godload(port, log):
         k.CloseHandle(h)
 
 def flash_one(path, port, log):
-    """Bir portda cəhd. port boşdursa avtomatik tapır. Qaytarır: 'ok'|'rejected'|'noport'|'fail'."""
+    """Bir portda cəhd. Nəticə kodpaj-dan asılı olmasın deyə ASCII markerlərlə oxunur.
+    Qaytarır: 'ok' | 'partial' | 'started_fail' | 'noport' | 'fail'."""
+    import re
     out = []
     try:
         args = [FLASHER, path] if not port else [FLASHER, "-p" + str(port), path]
@@ -71,13 +73,17 @@ def flash_one(path, port, log):
     except Exception as e:
         log(f"\nXƏTA: {e}\n"); return "fail"
     s = "".join(out)
-    if "Отвергнут" in s or "Ошибка" in s:      # modem qəbul etmədi
-        return "rejected"
-    if "100%" in s or "записано" in s:          # həqiqətən yazıldı
+    has_err = any(ln.lstrip().startswith("!") for ln in s.splitlines())   # balong xəta sətirləri "!" ilə başlayır
+    cdrom_done = bool(re.search(r"CDROMISO\s+100%", s))                    # böyük bölmə tam yazıldı
+    cdrom_started = bool(re.search(r"CDROMISO\s+\d+%", s))                 # yazma başladı
+    reached_port = bool(re.search(r"\(COM\d+\)", s)) or "HDLC" in s
+    if cdrom_done and not has_err:
         return "ok"
-    if "не обнаружен" in s or "не открывается" in s or "не в режиме" in s.lower():
-        return "noport"
-    return "fail"
+    if cdrom_started:                 # yazma başladı, tam bitmədi -> yarımçıq (disk pozula bilər)
+        return "partial"
+    if reached_port:                  # porta çatdı amma yazıya keçmədi -> heç nə yazılmadı
+        return "started_fail"
+    return "noport"
 
 def run_flash(path, label, port, log, done, switch=True):
     import time
@@ -103,17 +109,18 @@ def run_flash(path, label, port, log, done, switch=True):
     for pt in [None] + ports:                  # əvvəl avtomatik (yükləmə portu), sonra hər port
         log(f"\n--- {'avtomatik' if pt is None else 'COM'+pt} ---\n")
         res = flash_one(path, pt, log)
-        if res in ("ok", "rejected"):
+        if res in ("ok", "partial"):
             break
     if res == "ok":
-        log("\n✓ YAZILDI. Modemi çıxarıb yenidən taxın — yeni disk görünəcək.\n")
-    elif res == "rejected":
-        log("\n✗ Modem bu diski QƏBUL ETMƏDİ (imza yoxlaması). Modemə heç nə yazılmadı — təhlükə yoxdur.\n")
-    elif res == "noport":
-        log("\n✗ Modem yükləmə rejiminə keçmədi, yazıcı portu tapılmadı. Heç nə yazılmadı.\n"
-            "Modem Panelinin tam bağlı olduğundan əmin olun və bir də cəhd edin.\n")
+        log("\n✓ TAM YAZILDI. Modemi çıxarıb yenidən taxın.\n")
+    elif res == "partial":
+        log("\n⚠ YARIMÇIQ QALDI — modem diski ortada rədd etdi. Disk indi pozulmuş ola bilər.\n"
+            "Modemin zəng/internet hissəsi toxunulmayıb, işləməlidir.\n"
+            "DÜZƏLTMƏK ÜÇÜN: 'Orijinalı geri yüklə' basıb köhnə diski geri yazın.\n")
+    elif res == "started_fail":
+        log("\n✗ Modemə çatdı amma yazıya keçmədi. Modemə dəyişiklik olmadı. Bir də cəhd edin.\n")
     else:
-        log("\n✗ Yazma baş tutmadı. Modemə dəyişiklik olmadı.\n")
+        log("\n✗ Modem yükləmə rejiminə keçmədi. Modem Paneli tam bağlıdırmı? Heç nə yazılmadı.\n")
     done()
 
 class App:
