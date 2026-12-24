@@ -118,8 +118,6 @@ def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
     elif s["kind"] == "text":
         tail = "1"
     elif s["kind"] == "input":
-        if s["secret"]:
-            raise RuntimeError("PIN göndərmək hələ bağlıdır: format bu modemdə yoxlanmayıb və səhv cəhd xərcləyə bilər.")
         data = str(data)
         if not s["min"] <= len(data) <= s["max"]:
             raise ValueError(f"{s['min']}-{s['max']} simvol yazın")
