@@ -25,12 +25,17 @@ class ATModem:
         self.sms_flag = False          # +CMTI: yeni SMS gəlib
         self.stk, self.stk_on = None, False
         self.ussd_more = False         # USSD menyusu cavab gözləyir
+        self.stk_log: list[str] = []   # diaqnostika: SIM-dən gələn bütün STK sətirləri
 
     def capture(self, text: str) -> None:
         """Modemin özündən gələn bildirişləri itirmə."""
         self.cusd = (self.cusd + CUSD_LINE.findall(text))[-20:]
         self.stin = (self.stin + re.findall(r"\^STIN:[^\n]*", text))[-20:]
         self.sms_flag = self.sms_flag or "+CMTI:" in text
+        hits = re.findall(r"[+^](?:STIN|STRIL|STGI|STGR|STSF|CMTI|CDS|CMT)\b[^\n]*", text)
+        if hits:
+            now = time.strftime("%H:%M:%S")
+            self.stk_log = (self.stk_log + [f"{now}  {h.strip()}" for h in hits])[-60:]
 
     def read_until(self, pattern: re.Pattern, timeout: float) -> str:
         """Nümunə (məs. OK/ERROR) görünənə və ya vaxt bitənə qədər oxu."""

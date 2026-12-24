@@ -108,6 +108,22 @@ def pending(modem) -> dict:
     return _wait(_at(modem), 3)
 
 
+def diag(modem) -> dict:
+    """Diaqnostika: STK-nı aç, portu boşalt, SIM-dən gələn bütün STK sətirlərini qaytar.
+    Asan İmza girişini 2G-də başladıqdan sonra bu çağırılır — modem nə göndərir, görünür."""
+    m = _at(modem)
+    stsf = m.value("AT^STSF?")
+    m.send("AT^CURC=1")
+    r = re.search(r"\^STSF:\s*(\d)", stsf)
+    if r and r[1] == "0":
+        if not (m.ok("AT^STSF=1,0") or m.ok("AT^STSF=1")):
+            m.ok("AT^STSF=1,1")
+    m.send("AT")                       # portu boşalt: gözləyən bildirişlər tutulsun
+    return {"stsf": stsf.strip() or "-", "curc": m.value("AT^CURC?").strip() or "-",
+            "stin": list(m.stin), "stk_on": bool(m.stk_on),
+            "log": list(m.stk_log)}
+
+
 def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
     m = _at(modem)
     s = m.stk

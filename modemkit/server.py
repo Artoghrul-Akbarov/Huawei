@@ -177,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.run(lambda m: stk.answer(m, body.get("cmd"), body.get("idx"), body.get("action", ""), body.get("data", "")))
         if path == "/api/stk/close":
             return MGR.run(stk.close_menu)
+        if path == "/api/stk/diag":
+            return MGR.run(stk.diag)
         if path == "/api/bot/options":
             return BOT.set_options(body.get("notify"), body.get("mask"))
         if path == "/api/bot":
