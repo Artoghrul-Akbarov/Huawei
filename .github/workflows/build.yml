@@ -20,7 +20,7 @@ jobs:
       - name: Build icon
         run: python -m modemkit.appicon assets/app.ico
       - name: Build exe
-        run: pyinstaller --onefile --windowed --icon assets/app.ico --hidden-import pystray._win32 --collect-all sounddevice --name HuaweiModem run_panel.py
+        run: pyinstaller --onefile --windowed --icon assets/app.ico --hidden-import pystray._win32 --collect-all sounddevice --add-data "flasher/driver_setup.exe;." --name HuaweiModem run_panel.py
       - name: Smoke test
         shell: pwsh
         run: |

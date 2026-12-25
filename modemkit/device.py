@@ -11,6 +11,7 @@ import serial
 import serial.tools.list_ports
 from . import guard, info, messaging
 from .engine import ATModem
+from . import drivers
 from .hilink import HiLink, HOST
 
 HUAWEI_VID = 0x12D1
@@ -207,6 +208,8 @@ def open_modem(target: str = "auto", host: str = HOST):
         m = HiLinkModem(host, timeout=3)
         return m, m.snapshot()
     except RuntimeError:
+        if not any(p["huawei"] for p in ports()) and drivers.usb_huawei():
+            raise RuntimeError(drivers.NOTE) from None
         raise RuntimeError(errors[0] if errors else
                            "Modem tapılmadı. Modemi taxın, 20-30 saniyə gözləyib yenidən yoxlayın.") from None
 
@@ -226,7 +229,8 @@ class Manager:
         return self.snap
 
     def link(self) -> dict:
-        return {"connected": bool(self.modem), "seq": self.seq, "snapshot": self.snap, "note": self.note}
+        return {"connected": bool(self.modem), "seq": self.seq, "snapshot": self.snap, "note": self.note,
+                **({"driver": True} if not self.modem and self.note == drivers.NOTE else {})}
 
     def tick(self) -> None:
         """Modem yoxdursa tapıb qoşulur, çıxarılıbsa bağlantını buraxır."""
