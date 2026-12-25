@@ -1,6 +1,7 @@
 """Paneli ayrıca proqram pəncərəsində göstərir (Windows WebView2). Brauzer lazım deyil."""
 from __future__ import annotations
 import json
+import os
 import sys
 import threading
 import time
@@ -166,6 +167,8 @@ def run(port: int = 8700, hidden: bool = False) -> int:
             app.icon = None
             app.win.hidden = False
         server.SHOW, server.TOAST = app.show, app.toast
+        # sorğu gələndə səs toxunuşsuz da çalınsın
+        os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
         webview.start(gui="edgechromium")      # "Çıxış" basılana qədər gözləyir
     else:
         webbrowser.open(url)
