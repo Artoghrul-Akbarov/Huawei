@@ -197,6 +197,28 @@ def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
     return nxt
 
 
+def surface(modem) -> dict:
+    """Giriş siqnalı (^STIN: 5) gələndə istifadəçinin razılığı ilə TƏK seçimi proqram edir.
+
+    Hər giriş üçün bir dəfə: yalnız Asan İmza menyusunda kilid açma bəndi, bir STGR, təkrar yoxdur.
+    Davam və PIN istifadəçinindir. Başqa hər halda heç nə göndərilmir."""
+    m = _at(modem)
+    now = time.monotonic()
+    nothing = {"kind": "end", "title": ""}
+    if m.auto_seq == m.login_seq or now - m.login_at > 30 or now - m.auto_at < 10:
+        return nothing
+    m.auto_seq = m.login_seq                      # alınmasa da ikinci cəhd yoxdur
+    s = open_menu(modem)
+    if s.get("kind") != "menu":
+        return s                                  # sorğu onsuz da gəlib
+    item = next((i for i in s["items"] if re.search("kilid", i["text"], re.I)), None)
+    if s.get("cmd") != 0 or not item or not re.search(r"asan\s*[iİ]mza", s["title"], re.I):
+        return nothing
+    time.sleep(1.5)                               # jurnalda uğurlu əl seçimi qədər fasilə
+    m.auto_at = time.monotonic()
+    return answer(modem, s["cmd"], s["idx"], "ok", item["id"])
+
+
 def close_menu(modem) -> str:
     m = _at(modem)
     m.stk, m.stk_on = None, False

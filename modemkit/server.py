@@ -177,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.run(lambda m: extras.set_forwarding(m, body.get("reason"), body.get("number", "")))
         if path == "/api/stk/open":
             return MGR.run(stk.open_menu)
+        if path == "/api/stk/surface":
+            return MGR.run(stk.surface)
         if path == "/api/stk/next":
             return MGR.run(stk.pending)
         if path == "/api/stk/answer":

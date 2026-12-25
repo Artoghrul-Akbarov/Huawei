@@ -23,7 +23,9 @@ class ATModem:
         self.lock = threading.RLock()
         self.cusd: list[str] = []      # başqa əmrin arasında gələn USSD cavabları
         self.stin: list[str] = []      # SIM menyusu bildirişləri
-        self.login_seq = 0             # ^STIN: 5 (giriş siqnalı) sayğacı, yalnız bildiriş üçün
+        self.login_seq = 0             # giriş sayğacı: təkrarlanan ^STIN: 5 bir giriş sayılır
+        self.login_at, self.login_over = -1e9, False
+        self.auto_seq, self.auto_at = 0, -1e9   # avtomatik seçim hansı giriş üçün edilib
         self.sms_flag = False          # +CMTI: yeni SMS gəlib
         self.stk, self.stk_on = None, False
         self.ussd_more = False         # USSD menyusu cavab gözləyir
@@ -33,7 +35,14 @@ class ATModem:
         """Modemin özündən gələn bildirişləri itirmə."""
         self.cusd = (self.cusd + CUSD_LINE.findall(text))[-20:]
         self.stin = (self.stin + re.findall(r"\^STIN:[^\n]*", text))[-20:]
-        self.login_seq += len(re.findall(r"\^STIN:\s*5\b", text))
+        for code in re.findall(r"\^STIN:\s*(\d+)", text):
+            if code == "99":                       # SIM əməliyyatı bitdi
+                self.login_over = True
+            elif code == "5":
+                now = time.monotonic()
+                if self.login_over or now - self.login_at > 30:   # yeni giriş
+                    self.login_seq, self.login_over = self.login_seq + 1, False
+                self.login_at = now
         self.sms_flag = self.sms_flag or "+CMTI:" in text
         hits = re.findall(r"[+^](?:STIN|STRIL|STGI|STGR|STSF|CMTI|CDS|CMT)\b[^\n]*", text)
         if hits:

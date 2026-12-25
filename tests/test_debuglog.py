@@ -33,3 +33,9 @@ def test_sms_body_that_looks_like_a_reply_is_hidden():
 
 def test_ucs2_text_full_of_digits_is_not_taken_for_a_number():
     assert "Asan Imza" in d.mask_rx(f'^STGI:0,2,"{u("Asan Imza")}"')
+
+
+def test_gsm_hex_text_is_readable_but_numbers_stay_hidden():
+    assert "«Asan Imza»" in d.mask_rx('^STGI:0,2,"4173616E20496D7A61"')
+    assert d.mask_rx('^STGI:"' + "Zeng: 0501234567".encode().hex().upper() + '",4,1') == '^STGI:"<nömrə>",4,1'
+    assert "5051234567" not in d.mask_rx("^X: 5051234567")

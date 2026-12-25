@@ -37,8 +37,9 @@ def _token(t: re.Match) -> str:
         elif b[0] == 0x80:                                              # SIM UCS2
             if _number(b[1:].decode("utf-16-be", "replace")):
                 return "<nömrə>"
-        elif _number(b.decode("latin-1")):                              # GSM/ASCII hex
-            return "<nömrə>"
+        elif re.search("[A-Fa-f]", s) and all(31 < c < 127 or c in (10, 13) for c in b):   # GSM mətni
+            text = b.decode("ascii")
+            return "<nömrə>" if _number(text) else f"{s}«{text}»"
     return "<nömrə>" if re.search(r"\d{7,}", s) else s
 
 
