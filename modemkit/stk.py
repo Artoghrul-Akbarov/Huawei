@@ -133,28 +133,31 @@ def diag(modem) -> dict:
     m.stin.clear()
     m.ok("AT^STSF=1,0") or m.ok("AT^STSF=1") or m.ok("AT^STSF=1,1")
     m.send("AT^CURC=1")
-    seen, probe, done, hit = [], [], set(), False
-    end = time.monotonic() + 50
-    while time.monotonic() < end and not hit:
+    seen, probe, done = [], [], set()
+    end = time.monotonic() + 48
+    while time.monotonic() < end:
         m.capture(m.read_until(re.compile(r"\^STIN:[^\n]*\n"), 2))
         if not m.stin:
             m.send("AT")                      # portu boşalt (yalnız oxumaq üçün)
+            continue
         while m.stin:
             rr = STIN.search(m.stin.pop(0))
             if not rr:
                 continue
             t, idx = int(rr[1]), int(rr[2] or 0)
-            seen.append(t)
-            if t in (1, 3):                   # mətn / giriş — login məzmunu (yalnız oxu)
-                raw = m.send(f"AT^STGI={t},{idx}", 8).strip()
-                if f"{t}:{raw}" not in done:
-                    done.add(f"{t}:{raw}")
-                    probe.append(f"> AT^STGI={t},{idx}\n{raw}")
-                if _meaty(raw):
-                    hit = True
+            seen.append(f"{t},{idx}")
+            probe.append(f"— ^STIN:{t},{idx} —")
+            # hər proaktiv sorğuda bütün STGI tiplərini OXU (yalnız oxu, STGR yox, PIN yox)
+            for ct, ci in [(t, idx), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0)]:
+                if (t, idx, ct, ci) in done:
+                    continue
+                done.add((t, idx, ct, ci))
+                raw = m.send(f"AT^STGI={ct},{ci}", 6).strip()
+                if ct == t or _meaty(raw):
+                    probe.append(f"> AT^STGI={ct},{ci}\n{raw}")
     return {"stsf": stsf.strip() or "-", "curc": m.value("AT^CURC?").strip() or "-",
-            "seen": seen, "probe": probe, "stin": list(m.stin),
-            "log": list(m.stk_log)}
+            "seen": seen, "probe": probe, "stgr": list(getattr(m, "_stgr_log", [])),
+            "stin": list(m.stin), "log": list(m.stk_log)}
 
 
 def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
@@ -182,8 +185,11 @@ def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
     else:
         raise RuntimeError("SIM zəng etmək istəyir. Bu, proqramdan dəstəklənmir, ləğv edin.")
     m.stin.clear()
-    if not m.send(f"AT^STGR={cmd},{idx},{tail}", 15).endswith("OK"):
-        raise RuntimeError("SIM cavabı qəbul etmədi")
+    raw = m.send(f"AT^STGR={cmd},{idx},{tail}", 15)
+    m._stgr_log = (getattr(m, "_stgr_log", []) + [f"> AT^STGR={cmd},{idx},{tail}\n{raw.strip()}"])[-10:]
+    if not raw.endswith("OK"):                 # xətanı olduğu kimi göstər (diaqnostika üçün)
+        m.stk = None
+        raise RuntimeError("SIM cavabı qəbul etmədi: " + (raw.strip().replace("\n", " ")[-140:] or "ERROR"))
     m.stk = None
     return _wait(m, 25)
 
