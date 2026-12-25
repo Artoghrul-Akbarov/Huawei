@@ -81,6 +81,28 @@ def _wait(m, timeout: float) -> dict:
     return {"kind": "end", "title": NOTHING}
 
 
+def waiting(lines: list[str]) -> list[tuple[int, int]]:
+    """Cavab gözləyən mətn/giriş sorğuları (son ^STIN: 99-dan sonrakılar)."""
+    out: list[tuple[int, int]] = []
+    for ln in lines:
+        if r := STIN.search(ln):
+            kind = int(r[1])
+            if kind == 99:
+                out = []
+            elif kind in (1, 2, 3):
+                out.append((kind, int(r[2] or 0)))
+    return out
+
+
+def _request(m) -> dict | None:
+    for kind, idx in reversed(waiting(m.stin)):
+        if s := _get(m, kind, idx):
+            m.stk = s
+            m.stin.clear()
+            return s
+    return None
+
+
 def open_menu(modem) -> dict:
     m = _at(modem)
     m.send("AT^CURC=1")                  # ^STIN bildirişləri gəlsin
@@ -103,12 +125,21 @@ def open_menu(modem) -> dict:
         raise RuntimeError("SIM menyusu hələ oxunmur. Modemi çıxarıb yenidən taxın və təkrar açın. "
                            "Yenə alınmasa, bu SIM-də menyu yoxdur.")
     m.stk, m.stk_on = s, True
+    if s.get("kind") == "menu":              # menyu oxunan kimi sorğu gələ bilər: menyu əvəzinə onu göstər
+        m.capture(m.read_until(re.compile(r"\^STIN:\s*[123][^\n]*\n"), 1))
+        s = _request(m) or s
     return s
 
 
 def pending(modem) -> dict:
     """SIM özü sorğu göndərib (məs. operator və ya imza sorğusu)."""
-    return _wait(_at(modem), 3)
+    m = _at(modem)
+    menu = m.stk if m.stk and m.stk.get("kind") == "menu" else None
+    p = _wait(m, 3)
+    if menu and p.get("title") == NOTHING:
+        m.stk = menu
+        return menu
+    return p
 
 
 def _meaty(raw: str) -> bool:
@@ -184,6 +215,10 @@ def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
         tail = f'1,"{data}"'
     else:
         raise RuntimeError("SIM zəng etmək istəyir. Bu, proqramdan dəstəklənmir, ləğv edin.")
+    if s["kind"] == "menu" and action != "cancel":
+        m.send("AT")                                        # gəlmiş bildirişləri oxu
+        if p := _request(m):                                # gözləyən sorğunu seçimlə SİLMƏ, onu göstər
+            return p
     m.stin.clear()
     raw = m.send(f"AT^STGR={cmd},{idx},{tail}", 15)          # BİR DƏFƏ göndərilir, təkrar yoxdur
     m._stgr_log = (getattr(m, "_stgr_log", []) + [f"> AT^STGR={cmd},{idx}\n{raw.strip()}"])[-10:]

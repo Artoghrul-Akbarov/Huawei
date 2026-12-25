@@ -7,6 +7,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 import re
+from .stk import waiting
 from . import extras
 from .messaging import storage
 
@@ -51,7 +52,8 @@ class Monitor:
     def state(self) -> dict:
         m = getattr(self.mgr.modem, "m", None)
         return {"call": self.call, "events": self.events[-30:], "event_id": self.count, "sms_id": self.box_id,
-                "stk": _stk_pending(m), "stk_login": getattr(m, "login_seq", 0)}
+                "stk": _stk_pending(m), "stk_login": getattr(m, "login_seq", 0),
+                "stk_req": bool(waiting(list(getattr(m, "stin", []))))}
 
     def _save(self):
         self.saved = time.time()

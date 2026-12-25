@@ -431,7 +431,9 @@ async function poll(){try{const d=await req("/api/link");S.note=d.note||"";if(d.
  if(d.seq!==S.seq){S.seq=d.seq;S.on=d.connected;S.snap=d.snapshot;S.radio=S.fwd=S.stk=null;S.sms_id=-1;if(S.on){loadContacts();loadRadio();setTimeout(loadSnap,8000);}else{S.sms=null;S.contacts=[];if(S.call.state!=="idle"&&!dialing)setCall({state:"idle"});}drawBar();redraw("settings","about","net","contacts","msg","balance");}
  if(S.on&&d.sms_id!==S.sms_id&&d.sms_id>0){S.sms_id=d.sms_id;loadSms();}
  const w=d.events.filter(e=>e.kind==="warn").pop();S.warn=w&&(S.sms||[]).length>5?w.text:"";
- if((d.call||d.live)&&S.call.state==="idle"&&!dialing)callPoll();if(d.stk_login&&d.stk_login!==S.autoSeq&&!stkBusy&&!stkDlg&&S.stk?.kind!=="input"&&S.call.state==="idle"){S.autoSeq=d.stk_login;stkDismiss="";stkRun("surface");}
+ if((d.call||d.live)&&S.call.state==="idle"&&!dialing)callPoll();if(!d.stk_login)S.autoSeq=0;
+ if(d.stk_req&&!stkBusy&&S.stk?.kind==="menu"&&S.call.state==="idle"){stkDismiss="";stkRun("next");}
+ else if(d.stk_login&&d.stk_login!==S.autoSeq&&!stkBusy&&!stkDlg&&S.stk?.kind!=="input"&&S.call.state==="idle"){S.autoSeq=d.stk_login;stkDismiss="";stkRun("surface");}
  else if(d.stk&&!stkBusy&&(!S.stk||S.stk.kind==="end"||S.stk.err)&&S.call.state==="idle"){stkRun("next");}
  if((d.stk_login||0)!==S.loginSeq){const up=d.stk_login>S.loginSeq;S.loginSeq=d.stk_login||0;if(up&&cur()?.[0]!=="stk"){const fresh=Date.now()>=S.loginUntil;S.loginUntil=Date.now()+120000;if(fresh)headsUp(loginNote(),120000);}}
  if(cur()?.[0]==="stk"&&S.loginUntil){S.loginUntil=0;$("hup").classList.remove("on");}

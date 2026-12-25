@@ -66,3 +66,18 @@ def test_nothing_is_sent_without_signal_or_for_another_menu(monkeypatch):
     other.capture("^STIN: 5, 0, 0")
     stk.surface(other)
     assert selections(other) == []
+
+
+def test_pending_pin_request_is_shown_not_destroyed_by_a_menu_tap():
+    """Jurnal 06:51:32: menyu ekranda ikən ^STIN: 3 gəldi, seçim onu öldürdü."""
+    m = Modem()
+    m.stk = {"cmd": 0, "idx": 0, "kind": "menu", "items": [{"id": 1, "text": "Kilidi acmaq"}]}
+    m.capture("^STIN: 3, 0, 0")
+    base = m.send
+    m.send = lambda c, t=3.0: f'^STGI:"{hexa("PIN1")}",4,2,0,0,4,12,0\nOK' if c == "AT^STGI=3,0" else base(c, t)
+    assert stk.answer(m, 0, 0, "ok", 1)["kind"] == "input"
+    assert selections(m) == []
+
+
+def test_finished_session_is_not_treated_as_waiting():
+    assert stk.waiting(["^STIN: 3, 0, 0", "^STIN: 99, 0, 0"]) == []
