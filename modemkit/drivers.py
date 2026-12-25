@@ -27,7 +27,7 @@ def usb_huawei() -> bool:
     try:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             "@(Get-PnpDevice -PresentOnly | Where-Object InstanceId -like '*VID_12D1*').Count"],
+             "@(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like '*VID_12D1*' -or $_.InstanceId -like '*VEN_HUAWEI*' }).Count"],
             capture_output=True, text=True, timeout=15, creationflags=0x08000000).stdout.strip()
         found = out.isdigit() and int(out) > 0
     except (OSError, subprocess.SubprocessError):

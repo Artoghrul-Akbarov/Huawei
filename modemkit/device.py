@@ -248,7 +248,8 @@ class Manager:
             return
         self._tick += 1
         if not found and self._tick % 5 != 1:      # HiLink ünvanı nadir yoxlanır
-            self.note = ""
+            if self.note != drivers.NOTE:
+                self.note = ""
             return
 
         def work(cur):
@@ -257,7 +258,7 @@ class Manager:
         try:
             self.run(work, need=False)
         except RuntimeError as e:
-            self.note = str(e) if found else ""
+            self.note = str(e) if found or str(e) == drivers.NOTE else ""
 
     def watch(self, every: float = 3) -> None:
         if self._watching:
