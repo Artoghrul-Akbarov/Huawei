@@ -108,39 +108,6 @@ def pending(modem) -> dict:
     return _wait(_at(modem), 3)
 
 
-# "Kodların dəyişdirilməsi" tipli bəndlər — avtomatik SEÇMƏ (kod dəyişir, təhlükəli)
-_UNSAFE_ITEM = re.compile(r"dəyiş|deyis|change|изменен|смен", re.I)
-
-
-def surface(modem) -> dict:
-    """Asan İmza girişi gözləyəndə (tip 5/6) işləyir: menyunu açır (open_menu — işləyən yol) və
-    TƏHLÜKƏSİZ bir bənd seçir ki, arxada gözləyən əsl sorğu (yoxlama kodu) öz-özünə önə gəlsin.
-    İstifadəçinin təsdiqlədiyi davranış: hansı bənd seçilsə də, gözləyən sorğu önə gəlir.
-    TƏHLÜKƏSİZLİK: 'Kodların dəyişdirilməsi' bəndinə TOXUNMUR; PIN göndərmir; Davam/təsdiq etmir —
-    yalnız sorğunu ekrana çıxarır, PIN-i və Davam-ı istifadəçi özü edir."""
-    m = _at(modem)
-    s = open_menu(modem)                       # arm + oxu (m.stk, m.stk_on qurulur)
-    if s.get("kind") != "menu" or not s.get("items"):
-        return s                               # onsuz da mətn/giriş sorğusudur — birbaşa göstər
-    item = next((i for i in s["items"] if not _UNSAFE_ITEM.search(i["text"])), None)
-    if not item:
-        return s                               # təhlükəsiz bənd yoxdur — əl ilə seçsin
-    time.sleep(1.5)                            # SIM-ə hazırlaşmaq üçün vaxt (əl ilə seçimdəki gecikmə kimi — busy olmasın)
-    m.stk, m.stk_on = s, True                  # answer() cmd/idx uyğunluğu üçün
-    try:
-        nxt = answer(modem, s["cmd"], s["idx"], "ok", item["id"])
-    except Exception:                          # hələ məşğuldursa (ERROR 14) — gözləyən sorğunu gətirməyə çalış
-        p = _wait(m, 12)
-        if p.get("kind") in ("text", "input", "call"):
-            return p
-        m.stk, m.stk_on = s, True              # alınmadısa menyunu saxla, əl ilə seçsin
-        return s
-    if nxt.get("kind") in ("text", "input", "menu", "call"):
-        return nxt                             # SIM-in göndərdiyi sorğu (yoxlama kodu)
-    m.stk, m.stk_on = s, True                  # davamı gəlmədisə menyunu göstər
-    return s
-
-
 def _meaty(raw: str) -> bool:
     """STGI cavabında həqiqi məzmun (mətn/parametr) varmı — boş `^STGI:,,,` və ya ERROR deyil."""
     s = raw.strip()
@@ -214,16 +181,9 @@ def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
         tail = f'1,"{data}"'
     else:
         raise RuntimeError("SIM zəng etmək istəyir. Bu, proqramdan dəstəklənmir, ləğv edin.")
-    cmd_str = f"AT^STGR={cmd},{idx},{tail}"
     m.stin.clear()
-    raw = m.send(cmd_str, 15)
-    busy = 0
-    while "ERROR: 14" in raw and busy < 3:      # +CME ERROR 14 = SIM məşğul (gözləyən sorğu var) — gözlə, təkrar et
-        busy += 1
-        time.sleep(1.0)
-        m.stin.clear()
-        raw = m.send(cmd_str, 15)
-    m._stgr_log = (getattr(m, "_stgr_log", []) + [f"> {cmd_str}  (busy x{busy})\n{raw.strip()}"])[-10:]
+    raw = m.send(f"AT^STGR={cmd},{idx},{tail}", 15)
+    m._stgr_log = (getattr(m, "_stgr_log", []) + [f"> AT^STGR={cmd},{idx},{tail}\n{raw.strip()}"])[-10:]
     if not raw.endswith("OK"):                 # xətanı olduğu kimi göstər (diaqnostika üçün)
         m.stk = None
         raise RuntimeError("SIM cavabı qəbul etmədi: " + (raw.strip().replace("\n", " ")[-140:] or "ERROR"))
