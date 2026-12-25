@@ -144,7 +144,7 @@ def test_stk(mgr):
     s = act(3, 1, "ok", "12"); assert s["secret"] and ser.log.count('AT^STGR=3,1,1,"12"') == 1
     assert act(3, 2, "ok", "1234")["kind"] == "end" and ser.log.count('AT^STGR=3,2,1,"1234"') == 1   # PIN indi göndərilir
     with pytest.raises(RuntimeError): act(3, 2, "cancel")   # sorğu artıq keçib
-    assert "söndürüldü" in mgr.run(stk.close_menu) and ser.stk == 0
+    assert "bağlandı" in mgr.run(stk.close_menu) and ser.stk == 1 and "AT^STSF=0" not in ser.log   # STK açıq qalır
 
 
 def test_guard():

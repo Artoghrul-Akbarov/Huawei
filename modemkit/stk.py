@@ -195,6 +195,4 @@ def close_menu(modem) -> str:
     m = _at(modem)
     m.stk, m.stk_on = None, False
     m.stin.clear()
-    m.send("AT^STSF=0")
-    m.send("AT^CURC=0")
-    return "SIM menyusu söndürüldü"
+    return "SIM menyusu bağlandı"           # STK və bildirişlər açıq qalır, yoxsa giriş sorğusu gəlməz
