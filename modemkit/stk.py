@@ -118,37 +118,36 @@ def _meaty(raw: str) -> bool:
 
 
 def diag(modem) -> dict:
-    """Diaqnostika: STK-nı aç, ~15 saniyə gözlə; SIM-dən ^STIN gələndə onun MƏZMUNUNU
-    ^STGI ilə OXU (yalnız oxu — heç nə cavab göndərmir, PIN cəhdi xərclənmir) və göstər.
-    Asan İmza girişini 2G-də başladıqdan sonra bu düymə basılır."""
+    """Diaqnostika (passiv, təhlükəsiz): əvvəl STK vəziyyətini SIFIRLA (^STSF=0→1) ki,
+    ilişib qalmış cavabsız proaktiv sorğu təmizlənsin. Sonra ~50 saniyə PASSİV dinlə:
+    SIM-ə HEÇ NƏ göndərmir (STGR yox, PIN yox). Yalnız mətn(1)/giriş(3) sorğusu gələrsə
+    onun məzmununu OXUYUR (yalnız oxu). Menyu/seçim (tip 5 və s.) sadəcə qeyd olunur,
+    toxunulmur — SIM-in öz-özünə əsl giriş sorğusunu göndərib-göndərmədiyini görmək üçün.
+    Düyməni basan kimi Asan İmza girişini başlat."""
     m = _at(modem)
     stsf = m.value("AT^STSF?")
+    m.send("AT^STSF=0")                       # ilişib qalmış proaktiv sorğunu təmizlə
+    m.stin.clear()
+    m.ok("AT^STSF=1,0") or m.ok("AT^STSF=1") or m.ok("AT^STSF=1,1")
     m.send("AT^CURC=1")
-    r = re.search(r"\^STSF:\s*(\d)", stsf)
-    if r and r[1] == "0":
-        if not (m.ok("AT^STSF=1,0") or m.ok("AT^STSF=1")):
-            m.ok("AT^STSF=1,1")
     seen, probe, done, hit = [], [], set(), False
-    end = time.monotonic() + 16
+    end = time.monotonic() + 50
     while time.monotonic() < end and not hit:
         m.capture(m.read_until(re.compile(r"\^STIN:[^\n]*\n"), 2))
         if not m.stin:
-            m.send("AT")                      # portu boşalt
-        fresh = False
+            m.send("AT")                      # portu boşalt (yalnız oxumaq üçün)
         while m.stin:
             rr = STIN.search(m.stin.pop(0))
-            if rr:
-                seen.append(int(rr[1]))
-                fresh = True
-        if fresh:                             # hər ^STIN gələndə məzmunu axtar (yalnız oxu)
-            for t in (0, 1, 2, 3):            # menyu / mətn / inkey / giriş
-                raw = m.send(f"AT^STGI={t},0", 8).strip()
-                body = re.sub(r"\s+", " ", raw)
-                if f"{t}:{body}" in done:
-                    continue
-                done.add(f"{t}:{body}")
-                probe.append(f"> AT^STGI={t},0\n{raw}")
-                if t in (1, 3) and _meaty(raw):   # mətn/giriş məzmunu tapıldı
+            if not rr:
+                continue
+            t, idx = int(rr[1]), int(rr[2] or 0)
+            seen.append(t)
+            if t in (1, 3):                   # mətn / giriş — login məzmunu (yalnız oxu)
+                raw = m.send(f"AT^STGI={t},{idx}", 8).strip()
+                if f"{t}:{raw}" not in done:
+                    done.add(f"{t}:{raw}")
+                    probe.append(f"> AT^STGI={t},{idx}\n{raw}")
+                if _meaty(raw):
                     hit = True
     return {"stsf": stsf.strip() or "-", "curc": m.value("AT^CURC?").strip() or "-",
             "seen": seen, "probe": probe, "stin": list(m.stin),
