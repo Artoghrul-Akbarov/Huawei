@@ -108,6 +108,34 @@ def pending(modem) -> dict:
     return _wait(_at(modem), 3)
 
 
+# "Kodların dəyişdirilməsi" tipli bəndlər — avtomatik SEÇMƏ (kod dəyişir, təhlükəli)
+_UNSAFE_ITEM = re.compile(r"dəyiş|deyis|change|изменен|смен", re.I)
+
+
+def surface(modem) -> dict:
+    """Asan İmza girişi gözləyəndə (tip 5/6) işləyir: menyunu açır (open_menu — işləyən yol) və
+    TƏHLÜKƏSİZ bir bənd seçir ki, arxada gözləyən əsl sorğu (yoxlama kodu) öz-özünə önə gəlsin.
+    İstifadəçinin təsdiqlədiyi davranış: hansı bənd seçilsə də, gözləyən sorğu önə gəlir.
+    TƏHLÜKƏSİZLİK: 'Kodların dəyişdirilməsi' bəndinə TOXUNMUR; PIN göndərmir; Davam/təsdiq etmir —
+    yalnız sorğunu ekrana çıxarır, PIN-i və Davam-ı istifadəçi özü edir."""
+    m = _at(modem)
+    s = open_menu(modem)                       # arm + oxu (m.stk, m.stk_on qurulur)
+    if s.get("kind") != "menu" or not s.get("items"):
+        return s                               # onsuz da mətn/giriş sorğusudur — birbaşa göstər
+    item = next((i for i in s["items"] if not _UNSAFE_ITEM.search(i["text"])), None)
+    if not item:
+        return s                               # təhlükəsiz bənd yoxdur — əl ilə seçsin
+    try:
+        nxt = answer(modem, s["cmd"], s["idx"], "ok", item["id"])
+    except Exception:                          # seçim alınmadısa menyunu saxla, əl ilə seçsin
+        m.stk, m.stk_on = s, True
+        return s
+    if nxt.get("kind") in ("text", "input", "menu", "call"):
+        return nxt                             # SIM-in göndərdiyi sorğu (yoxlama kodu)
+    m.stk, m.stk_on = s, True                  # davamı gəlmədisə menyunu göstər
+    return s
+
+
 def _meaty(raw: str) -> bool:
     """STGI cavabında həqiqi məzmun (mətn/parametr) varmı — boş `^STGI:,,,` və ya ERROR deyil."""
     s = raw.strip()

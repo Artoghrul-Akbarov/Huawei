@@ -430,6 +430,7 @@ async function poll(){try{const d=await req("/api/link");S.note=d.note||"";if(d.
  if(S.on&&d.sms_id!==S.sms_id&&d.sms_id>0){S.sms_id=d.sms_id;loadSms();}
  const w=d.events.filter(e=>e.kind==="warn").pop();S.warn=w&&(S.sms||[]).length>5?w.text:"";
  if((d.call||d.live)&&S.call.state==="idle"&&!dialing)callPoll();if(d.stk&&!stkBusy&&(!S.stk||S.stk.kind==="end"||S.stk.err)&&S.call.state==="idle"){stkRun("next");}
+ else if(d.stk_login&&!stkBusy&&(!S.stk||S.stk.kind==="end"||S.stk.err)&&S.call.state==="idle"&&cur()?.[0]!=="stk"){stkRun("surface");}  // Asan İmza girişi: gözləyən sorğunu avtomatik önə gətir
  if(!d.stk&&!stkDlg&&!stkBusy&&cur()?.[0]!=="stk"&&S.stk&&S.stk.kind!=="input"){S.stk=null;stkDismiss="";}
  if($("shade").classList.contains("on"))drawShade();if(!cur())drawHome();}catch(e){S.on=false;S.note=e.message;S.seq=-1;drawBar();if(!cur())drawHome();}setTimeout(poll,1500);}
 let cp=false;async function callPoll(){if(cp||dialing)return;cp=true;const c=await req("/api/call").catch(()=>null);if(c&&!dialing)setCall(c);cp=false;}

@@ -173,6 +173,8 @@ class Handler(BaseHTTPRequestHandler):
             return MGR.run(stk.open_menu)
         if path == "/api/stk/next":
             return MGR.run(stk.pending)
+        if path == "/api/stk/surface":
+            return MGR.run(stk.surface)
         if path == "/api/stk/answer":
             return MGR.run(lambda m: stk.answer(m, body.get("cmd"), body.get("idx"), body.get("action", ""), body.get("data", "")))
         if path == "/api/stk/close":

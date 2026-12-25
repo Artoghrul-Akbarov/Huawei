@@ -19,9 +19,17 @@ def _stk_pending(m) -> bool:
         return False
     for ln in m.stin:
         r = STIN_KIND.search(ln)
-        if r and int(r[1]) in (1, 2, 3, 4):   # text/input/inkey/call — real giriş sorğusu (tip 5 menyu DEYİL: avtomatik açılsa seçim xəta verir)
+        if r and int(r[1]) in (1, 2, 3, 4):   # text/input/inkey/call — SIM-in özü göndərdiyi sorğu
             return True
     return bool(m.stk_on)
+
+
+def _stk_login(m) -> bool:
+    """Tip 5/6 = Asan İmza giriş indikatoru: arxada sorğu gözləyir, menyuda seçim onu önə gətirir.
+    Proqram bunu görəndə menyunu açıb təhlükəsiz bənd seçir ki, yoxlama kodu öz-özünə çıxsın."""
+    if not m or not m.stin:
+        return False
+    return any((r := STIN_KIND.search(ln)) and int(r[1]) in (5, 6) for ln in m.stin)
 
 
 def sms_time(s: str) -> float:
@@ -51,7 +59,7 @@ class Monitor:
     def state(self) -> dict:
         m = getattr(self.mgr.modem, "m", None)
         return {"call": self.call, "events": self.events[-30:], "event_id": self.count, "sms_id": self.box_id,
-                "stk": _stk_pending(m)}
+                "stk": _stk_pending(m), "stk_login": _stk_login(m)}
 
     def _save(self):
         self.saved = time.time()
