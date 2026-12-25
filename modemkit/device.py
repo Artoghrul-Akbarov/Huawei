@@ -208,8 +208,8 @@ def open_modem(target: str = "auto", host: str = HOST):
         m = HiLinkModem(host, timeout=3)
         return m, m.snapshot()
     except RuntimeError:
-        if not any(p["huawei"] for p in ports()) and drivers.usb_huawei():
-            raise RuntimeError(drivers.NOTE) from None
+        if not any(p["huawei"] for p in ports()) and (note := drivers.problem()):
+            raise RuntimeError(note) from None
         raise RuntimeError(errors[0] if errors else
                            "Modem tapılmadı. Modemi taxın, 20-30 saniyə gözləyib yenidən yoxlayın.") from None
 
@@ -230,7 +230,7 @@ class Manager:
 
     def link(self) -> dict:
         return {"connected": bool(self.modem), "seq": self.seq, "snapshot": self.snap, "note": self.note,
-                **({"driver": True} if not self.modem and self.note == drivers.NOTE else {})}
+                **({"driver": drivers.NOTES[self.note]} if not self.modem and self.note in drivers.NOTES else {})}
 
     def tick(self) -> None:
         """Modem yoxdursa tapıb qoşulur, çıxarılıbsa bağlantını buraxır."""
@@ -248,7 +248,7 @@ class Manager:
             return
         self._tick += 1
         if not found and self._tick % 5 != 1:      # HiLink ünvanı nadir yoxlanır
-            if self.note != drivers.NOTE:
+            if self.note not in drivers.NOTES:
                 self.note = ""
             return
 
@@ -258,7 +258,7 @@ class Manager:
         try:
             self.run(work, need=False)
         except RuntimeError as e:
-            self.note = str(e) if found or str(e) == drivers.NOTE else ""
+            self.note = str(e) if found or str(e) in drivers.NOTES else ""
 
     def watch(self, every: float = 3) -> None:
         if self._watching:

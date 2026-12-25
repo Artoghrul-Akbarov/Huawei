@@ -11,7 +11,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from .device import Manager, ports
-from . import autostart, connection, debuglog, drivers, extras, messaging, stk, voice
+from . import autostart, connection, debuglog, drivers, modeswitch, extras, messaging, stk, voice
 from .monitor import Monitor, sms_time
 from .page import PAGE
 from .store import Store, sms_id
@@ -105,6 +105,8 @@ class Handler(BaseHTTPRequestHandler):
                                       "more": getattr(getattr(m, "m", None), "ussd_more", False)})
         if path == "/api/ussd/cancel":
             return MGR.run(lambda m: messaging.ussd_cancel(m.m) if m.kind == "COM" else None) or "ok"
+        if path == "/api/driver/switch":
+            return modeswitch.elevate()
         if path == "/api/driver/install":
             return drivers.install()
         if path == "/api/debug":
