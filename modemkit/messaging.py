@@ -2,6 +2,7 @@
 from __future__ import annotations
 import re
 import time
+from . import debuglog
 from .engine import ATModem, FINAL, URC
 
 HEX = re.compile(r"(?:[0-9A-Fa-f]{2})+")
@@ -72,6 +73,7 @@ def send_sms(m: ATModem, number: str, text: str) -> None:
         if not _setup(m) or not m.ok("AT+CSMP=17,167,0,8"):
             raise RuntimeError("Modem Unicode SMS göndərməni dəstəkləmir")
         m.ser.reset_input_buffer()
+        debuglog.tx("AT+CMGS=")
         m.ser.write(f'AT+CMGS="{enc(number)}"\r'.encode())
         if ">" not in m.read_until(re.compile(r">|ERROR"), 5):
             raise RuntimeError("Modem SMS-i qəbul etmədi")
@@ -180,6 +182,7 @@ def ussd(m: ATModem, code: str, wait: float = 40, step: float = 3, first_wait: f
         for form in (pack7(code), code):
             m.ser.reset_input_buffer()
             m.cusd = []
+            debuglog.tx("AT+CUSD=")
             m.ser.write(f'AT+CUSD=1,"{form}",15\r'.encode())
             raw = m.read_until(done, first_wait)
             r = CUSD.search(raw)

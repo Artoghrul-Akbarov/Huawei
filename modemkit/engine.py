@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from . import debuglog
 import serial
 import serial.tools.list_ports
 
@@ -48,13 +49,17 @@ class ATModem:
             text = buf.decode(errors="replace").replace("\r", "\n")
             if pattern.search(text):
                 break
-        return buf.decode(errors="replace").replace("\r", "\n").strip()
+        text = buf.decode(errors="replace").replace("\r", "\n").strip()
+        debuglog.rx(text)
+        return text
 
     def send(self, cmd: str, timeout: float = 3.0) -> str:
         with self.lock:
             waiting = self.ser.read(self.ser.in_waiting) if self.ser.in_waiting else b""
             self.capture(waiting.decode(errors="replace").replace("\r", "\n"))
+            debuglog.rx(waiting.decode(errors="replace"))
             self.ser.reset_input_buffer()
+            debuglog.tx(cmd)
             self.ser.write((cmd + "\r").encode())
             text = self.read_until(FINAL, timeout)
             self.capture(text)

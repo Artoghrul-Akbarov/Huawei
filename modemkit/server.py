@@ -11,7 +11,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from .device import Manager, ports
-from . import autostart, connection, extras, messaging, stk, voice
+from . import autostart, connection, debuglog, extras, messaging, stk, voice
 from .monitor import Monitor, sms_time
 from .page import PAGE
 from .store import Store, sms_id
@@ -105,6 +105,12 @@ class Handler(BaseHTTPRequestHandler):
                                       "more": getattr(getattr(m, "m", None), "ussd_more", False)})
         if path == "/api/ussd/cancel":
             return MGR.run(lambda m: messaging.ussd_cancel(m.m) if m.kind == "COM" else None) or "ok"
+        if path == "/api/debug":
+            if "on" in body:
+                debuglog.set_on(body["on"])
+            return debuglog.status()
+        if path == "/api/debug/save":
+            return debuglog.save()
         if path == "/api/phone":
             return STORE.data()
         if path == "/api/phone/read":
@@ -205,9 +211,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api(self, path, body):
         try:
-            data = self._route(path, body())
+            body = body()
+            if debuglog.on and path not in ("/api/link", "/api/call", "/api/phone", "/api/snapshot") and not path.startswith("/api/debug"):
+                extra = {k: body.get(k) for k in ("cmd", "idx", "action")} if path == "/api/stk/answer" else ""
+                debuglog.add("UI", f"{path} {extra}".strip())
+            data = self._route(path, body)
             self._json({"ok": False, "error": "tapılmadı"}, 404) if data is None else self._ok(data)
         except Exception as e:
+            debuglog.add("!!", debuglog.mask_values(f"{path}: {e}"))
             self._json({"ok": False, "error": str(e)})
 
     def do_GET(self):
