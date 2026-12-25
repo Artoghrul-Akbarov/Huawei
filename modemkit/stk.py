@@ -75,6 +75,9 @@ def _wait(m, timeout: float) -> dict:
             if kind in KINDS and (s := _get(m, kind, idx)):
                 m.stk = s
                 return s
+            if kind == 5 and (s := _get(m, 0, 0)):   # Asan İmza menyu/seçim → əsas menyunu göstər
+                m.stk = s
+                return s
     return {"kind": "end", "title": "SIM-dən davamı gəlmədi"}
 
 

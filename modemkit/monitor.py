@@ -19,7 +19,7 @@ def _stk_pending(m) -> bool:
         return False
     for ln in m.stin:
         r = STIN_KIND.search(ln)
-        if r and int(r[1]) in (1, 2, 3, 4):      # text / get input / get inkey / set up call
+        if r and int(r[1]) in (1, 2, 3, 4, 5, 6):   # text/input/inkey/call + Asan İmza menyu(5)/seçim
             return True
     return bool(m.stk_on)
 

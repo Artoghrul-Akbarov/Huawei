@@ -36,6 +36,12 @@ select{appearance:auto}svg{display:block;fill:currentColor}
 .simline{font-size:12.5px;opacity:.9;margin-top:5px}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 4px;margin-top:auto;padding:14px 0 16px}
 .dock{display:grid;grid-template-columns:repeat(4,1fr);padding:12px 0;margin-bottom:6px;border-radius:26px;background:rgba(255,255,255,.2);backdrop-filter:blur(16px)}
+.cal{margin:16px auto 0;width:100%;max-width:320px;background:rgba(255,255,255,.16);backdrop-filter:blur(16px);border-radius:22px;padding:12px 14px;color:#fff}
+.calh{text-align:center;font-weight:600;margin-bottom:8px;text-transform:capitalize}
+.calw,.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.calw{font-size:11px;opacity:.75;margin-bottom:3px}
+.calg span{font-size:13px;height:25px;display:grid;place-items:center;border-radius:50%}
+.calg .today{background:var(--acc);color:#fff;font-weight:600}
 .app{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;min-width:0}.app:active .ic{transform:scale(.9)}
 .app span.n{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.4)}
 .ic{position:relative;width:56px;height:56px;border-radius:17px;display:grid;place-items:center;color:#fff;transition:transform .12s;box-shadow:0 3px 8px rgba(0,0,0,.18)}
@@ -140,6 +146,8 @@ const MONS={az:["yanvar","fevral","mart","aprel","may","iyun","iyul","avqust","s
 tr:["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"],
 ru:["янв.","фев.","мар.","апр.","мая","июн.","июл.","авг.","сен.","окт.","ноя.","дек."],
 en:["January","February","March","April","May","June","July","August","September","October","November","December"]};
+const WDAYS={az:["B.e","Ç.a","Ç","C.a","C","Ş","B"],tr:["Pzt","Sal","Çar","Per","Cum","Cmt","Paz"],
+ru:["Пн","Вт","Ср","Чт","Пт","Сб","Вс"],en:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]};
 let LANG=(()=>{try{return localStorage.getItem("modemLang")||"az";}catch(e){return "az";}})();
 let DAY=DAYS[LANG]||DAYS.az,MON=MONS[LANG]||MONS.az;
 const LANGNAME={az:"Azərbaycan",tr:"Türkçe",ru:"Русский",en:"English"};
@@ -245,7 +253,8 @@ document.addEventListener("keydown",e=>{const t=/INPUT|TEXTAREA|SELECT/.test(e.t
 function recentApps(){closeShade();const r=$("rec");if(r.classList.contains("on"))return back();$("phone").classList.add("onwall");r.innerHTML=recent.length?recent.map(k=>`<div class="rc"><button class="g" style="display:flex;align-items:center;gap:14px" onclick="openApp('${k}')"><div class="ic" style="background:${APPS[k][2]}">${I(APPS[k][1])}</div>${APPS[k][0]}</button><button class="ib" aria-label="Bağla" onclick="recent=recent.filter(x=>x!=='${k}');if(cur()&&stack[0][0]==='${k}')stack=[];$('rec').classList.remove('on');recentApps()">✕</button></div>`).join(""):empty("pad","Açıq tətbiq yoxdur");r.classList.add("on");}
 /* ---------- ana ekran ---------- */
 const icon=k=>{const b=k==="msg"?unread():k==="phone"?missed():0;return `<button class="app" onclick="openApp('${k}')"><div class="ic" style="background:${APPS[k][2]}">${I(APPS[k][1])}${b?`<span class="bdg">${b}</span>`:""}</div><span class="n">${APPS[k][0]}</span></button>`;};
-function drawHome(){const d=new Date();$("home").innerHTML=`<div class="clock"><b id="hclk">${hm(d)}</b><span>${DAY[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}</span><div class="simline">${E(S.on?(S.snap?.sim_hint?S.snap.sim:S.snap?.operator||""):S.note||"Modem axtarılır...")}</div></div><div class="grid">${GRID.map(icon).join("")}</div><div class="dock">${DOCK.map(icon).join("")}</div>`;}
+function calWidget(){const d=new Date(),y=d.getFullYear(),m=d.getMonth(),t=d.getDate();const lead=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate();let c="";for(let i=0;i<lead;i++)c+="<span></span>";for(let n=1;n<=days;n++)c+=`<span class="${n===t?"today":""}">${n}</span>`;return `<div class="cal"><div class="calh">${MON[m]} ${y}</div><div class="calw">${WDAYS[LANG].map(w=>`<span>${w}</span>`).join("")}</div><div class="calg">${c}</div></div>`;}
+function drawHome(){const d=new Date();$("home").innerHTML=`<div class="clock"><b id="hclk">${hm(d)}</b><span>${DAY[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}</span><div class="simline">${E(S.on?(S.snap?.sim_hint?S.snap.sim:S.snap?.operator||""):S.note||"Modem axtarılır...")}</div></div>${calWidget()}<div class="grid">${GRID.map(icon).join("")}</div><div class="dock">${DOCK.map(icon).join("")}</div>`;}
 function drawBar(){const d=new Date();$("sclk").textContent=hm(d);if($("hclk"))$("hclk").textContent=hm(d);const lv=S.on?S.snap?.signal_level||0:0;$("sbars").innerHTML=[4,6,8,9.500,11].map((h,i)=>`<i style="height:${h}px" class="${i<lv?"on":""}"></i>`).join("");
  $("stech").textContent=!S.on?"Modem yoxdur":S.snap?.operator&&S.snap.operator!=="-"?S.snap.operator+(S.snap.tech&&S.snap.tech!=="-"?" · "+S.snap.tech:""):"SIM yoxdur";$("sico").textContent=(unread()?"✉ ":"")+(missed()?"☎ ":"")+(S.ui.mute?"🔕":"");}
 let bat=null;navigator.getBattery?.().then(b=>{const f=()=>{$("sbat").textContent=Math.round(b.level*100)+"%";};f();b.onlevelchange=f;}).catch(()=>{});
@@ -390,17 +399,17 @@ async function botOn(){const r=await tr(()=>req("/api/bot/start",{token:$("bk").
 function unlockDlg(){dlg("Kilidi aç","Operatordan aldığınız kodu yazın. Hər səhv kod bir cəhd aparır.",[["Ləğv et"],["Aç",()=>{const c=$("uk").value.trim();if(!c)return false;tr(()=>req("/api/unlock",{code:c})).then(r=>r&&toast(r.text));}]],`<input id="uk" inputmode="numeric" aria-label="Kod">`);}
 async function atRun(){const o=$("ao");o.textContent="...";try{o.textContent=await req("/api/at",{cmd:$("ac").value});}catch(e){o.textContent=e.message;}}
 async function stkDiag(){const o=$("sd");o.textContent="SIM sıfırlanır, passiv dinlənilir (~50 san)... Asan İmza girişini İNDİ başlat.";try{const d=await req("/api/stk/diag",{});const probe=(d.probe&&d.probe.length)?d.probe.join("\n\n"):"(sorğu tutulmadı)";const log=(d.log&&d.log.length)?d.log.join("\n"):"(STK sətri gəlmədi)";o.textContent=`STSF: ${d.stsf}\nCURC: ${d.curc}\ngələn tiplər: ${(d.seen||[]).join(", ")||"-"}\n\nSorğunun məzmunu (STGI):\n${probe}\n\nSIM jurnalı:\n${log}`;}catch(e){o.textContent=e.message;}}
-let stkBusy=false,stkDlg=false;const STKACT=["menu","text","input","call"];
+let stkBusy=false,stkDlg=false,stkDismiss="";const STKACT=["menu","text","input","call"];const stkSig=s=>s?`${s.cmd}:${s.idx}:${s.kind}`:"";
 async function stkRun(p,b){if(stkBusy)return;stkBusy=true;S.stk=null;redraw("stk");try{S.stk=await req("/api/stk/"+p,b||{});}catch(e){S.stk={err:e.message};}stkBusy=false;redraw("stk");stkReflect();}
 const stkAns=(a,d)=>stkRun("answer",{cmd:S.stk.cmd,idx:S.stk.idx,action:a,data:d===undefined?"":d});
 function stkPin(){const v=($("si").value||"").trim();if(!v)return;stkAns("ok",v);}
-function stkReflect(){const s=S.stk;if(s&&!s.err&&STKACT.includes(s.kind)){if(cur()?.[0]!=="stk")stkPopup();}else if(stkDlg){stkDlg=false;closeDlg();}}
-function stkPopup(){const s=S.stk;if(!s||s.err||!STKACT.includes(s.kind))return;stkDlg=true;onDlgClose=()=>{stkDlg=false;};const t=s.title||"SIM sorğusu";
+function stkReflect(){const s=S.stk;if(s&&!s.err&&STKACT.includes(s.kind)&&stkSig(s)!==stkDismiss){if(cur()?.[0]!=="stk")stkPopup();}else if(stkDlg){stkDlg=false;closeDlg();}}
+function stkPopup(){const s=S.stk;if(!s||s.err||!STKACT.includes(s.kind))return;stkDlg=true;onDlgClose=()=>{stkDlg=false;stkDismiss=stkSig(S.stk);};const t=s.title||"SIM sorğusu";
  if(s.kind==="menu")dlg("SIM sorğusu",t,[["Ləğv et",()=>{stkPop("cancel");return false;}]],`<div class="card">${s.items.map(i=>li(i.text,"",{f:`stkPop('ok',${i.id})`})).join("")}</div>`);
  else if(s.kind==="text")dlg("SIM sorğusu",t,[["Ləğv et",()=>{stkPop("cancel");return false;}],["Tamam",()=>{stkPop("ok");return false;}]]);
  else if(s.kind==="input")dlg("SIM sorğusu",t,[["Ləğv et",()=>{stkPop("cancel");return false;}],["Göndər",()=>{const v=($("si").value||"").trim();if(v)stkPop("ok",v);return false;}]],`${s.secret?`<div class="note red">Diqqət: səhv PIN Asan İmza cəhdini xərcləyə bilər, bir neçə səhvdən sonra bloklana bilər. Düzgün yazdığından əmin ol.</div>`:""}<input id="si" ${s.secret?'type="password" inputmode="numeric"':""} maxlength="${s.max}" aria-label="Cavab">`);
  else dlg("SIM sorğusu","SIM zəng etmək istəyir",[["Ləğv et",()=>{stkPop("cancel");return false;}]]);}
-async function stkPop(action,data){const s=S.stk;if(!s||stkBusy)return;stkBusy=true;$("dlg").innerHTML=`<div class="spin" style="margin:24px auto"></div>`;try{S.stk=await req("/api/stk/answer",{cmd:s.cmd,idx:s.idx,action,data:data===undefined?"":data});}catch(e){stkBusy=false;toast(e.message);S.stk=s;stkPopup();return;}stkBusy=false;redraw("stk");stkReflect();}
+async function stkPop(action,data){const s=S.stk;if(!s||stkBusy)return;if(action==="cancel")stkDismiss=stkSig(s);stkBusy=true;$("dlg").innerHTML=`<div class="spin" style="margin:24px auto"></div>`;try{S.stk=await req("/api/stk/answer",{cmd:s.cmd,idx:s.idx,action,data:data===undefined?"":data});}catch(e){stkBusy=false;toast(e.message);S.stk=s;stkPopup();return;}stkBusy=false;redraw("stk");stkReflect();}
 async function stkOff(){await tr(()=>req("/api/stk/close",{}),"SIM menyusu söndürüldü");S.stk=null;back();}
 /* ---------- canlı əlaqə ---------- */
 function setPhone(d){S.calls=d.calls;S.sent=d.sent;S.read=new Set([...S.read,...d.read]);S.ui=d.ui;S.rev=d.rev;theme();drawBar();}
@@ -413,6 +422,7 @@ async function poll(){try{const d=await req("/api/link");S.note=d.note||"";if(d.
  if(S.on&&d.sms_id!==S.sms_id&&d.sms_id>0){S.sms_id=d.sms_id;loadSms();}
  const w=d.events.filter(e=>e.kind==="warn").pop();S.warn=w&&(S.sms||[]).length>5?w.text:"";
  if((d.call||d.live)&&S.call.state==="idle"&&!dialing)callPoll();if(d.stk&&!stkBusy&&(!S.stk||S.stk.kind==="end"||S.stk.err)&&S.call.state==="idle"){stkRun("next");}
+ if(!d.stk&&!stkDlg&&!stkBusy&&cur()?.[0]!=="stk"&&S.stk&&S.stk.kind!=="input"){S.stk=null;stkDismiss="";}
  if($("shade").classList.contains("on"))drawShade();if(!cur())drawHome();}catch(e){S.on=false;S.note=e.message;S.seq=-1;drawBar();if(!cur())drawHome();}setTimeout(poll,1500);}
 let cp=false;async function callPoll(){if(cp||dialing)return;cp=true;const c=await req("/api/call").catch(()=>null);if(c&&!dialing)setCall(c);cp=false;}
 setInterval(()=>{if(S.call.state!=="idle")callPoll();},1500);
