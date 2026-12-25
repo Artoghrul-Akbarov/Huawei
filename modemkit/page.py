@@ -126,7 +126,7 @@ const I=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
 const APPS={phone:["Telefon","phone","linear-gradient(160deg,#3ddc84,#0fa958)"],msg:["Mesajlar","msg","linear-gradient(160deg,#4db5ff,#0a6cf0)"],contacts:["Kontaktlar","person","linear-gradient(160deg,#ffb54a,#f2791b)"],settings:["Ayarlar","gear","linear-gradient(160deg,#9aa4b5,#5b6475)"],
 balance:["Balans","wallet","linear-gradient(160deg,#a58bff,#6440e0)"],inet:["İnternet","globe","linear-gradient(160deg,#4fd8e8,#0a8fb8)"],net:["Şəbəkə","signal","linear-gradient(160deg,#5fd6a2,#148a68)"],stk:["SIM menyu","sim","linear-gradient(160deg,#ff8aa5,#dc3563)"],
 bot:["Bot","bot","linear-gradient(160deg,#6fb3ff,#3a55d9)"],at:["Konsol","term","linear-gradient(160deg,#4b5263,#1d2129)"],about:["Cihaz","info","linear-gradient(160deg,#ff9d6b,#d9482b)"]};
-const GRID=["inet","net","about","stk","bot","at"],DOCK=["phone","msg","contacts","settings"];
+const GRID=["stk","bot","at"],DOCK=["phone","msg","contacts","settings"];
 /* ---------- köməkçilər ---------- */
 async function req(p,b){let r;try{r=await fetch(p,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});}catch(e){throw new Error("Proqramla əlaqə yoxdur");}
  const j=await r.json();if(!j.ok)throw new Error(j.error||"Xəta baş verdi");return j.data;}
@@ -171,7 +171,7 @@ const TRN=[
 ["Modem axtarılır...","Modem aranıyor...","Поиск модема...","Searching for modem..."],["Modem yoxdur","Modem yok","Нет модема","No modem"],["SIM yoxdur","SIM yok","Нет SIM","No SIM"],
 ["Modem qoşulmayıb","Modem bağlı değil","Модем не подключён","Modem not connected"],["Modemi USB-yə taxın, özü tapılacaq.","Modemi USB'ye takın, kendisi bulunacak.","Вставьте модем в USB, он найдётся сам.","Plug the modem into USB, it will be found automatically."],
 ["SMS yaddaşı","SMS hafızası","Память SMS","SMS storage"],["Buraxılmış zəng","Cevapsız arama","Пропущенный вызов","Missed call"],
-["Yalnız 3G","Yalnızca 3G","Только 3G","3G only"],["Yalnız 2G","Yalnızca 2G","Только 2G","2G only"],["Səssiz","Sessiz","Без звука","Silent"],["Qaranlıq","Karanlık","Тёмная","Dark"],
+["Mobil data","Mobil veri","Моб. данные","Mobile data"],["Əvvəl İnternet bağlantısı qurun","Önce İnternet bağlantısı kurun","Сначала настройте интернет-подключение","First set up an internet connection"],["Yalnız 3G","Yalnızca 3G","Только 3G","3G only"],["Yalnız 2G","Yalnızca 2G","Только 2G","2G only"],["Səssiz","Sessiz","Без звука","Silent"],["Qaranlıq","Karanlık","Тёмная","Dark"],
 ["Bildiriş yoxdur","Bildirim yok","Нет уведомлений","No notifications"],["Hamısını təmizlə","Hepsini temizle","Очистить все","Clear all"],["Əvvəl Bot tətbiqində botu qoşun","Önce Bot uygulamasında botu bağlayın","Сначала подключите бота в приложении Бот","First set up the bot in the Bot app"],
 ["USSD kodu","USSD kodu","USSD-код","USSD code"],["Buraxılmış","Cevapsız","Пропущен","Missed"],["Gələn","Gelen","Входящий","Incoming"],["Rədd edilmiş","Reddedilmiş","Отклонён","Rejected"],["Gedən","Giden","Исходящий","Outgoing"],["Gedən, cavabsız","Giden, cevapsız","Исходящий, без ответа","Outgoing, no answer"],
 ["Məlumat","Bilgi","Инфо","Info"],["Hələ zəng yoxdur","Henüz arama yok","Пока нет вызовов","No calls yet"],["Gələn zəng","Gelen arama","Входящий вызов","Incoming call"],["Gedən zəng","Giden arama","Исходящий вызов","Outgoing call"],
@@ -226,7 +226,7 @@ function applyLang(){if(MO){MO.disconnect();MO=null;}if(LANG==="az")return;
 function langSheet(){closeShade();dlg("Dil","",[["Bağla"]],[["az","Azərbaycan"],["tr","Türkçe"],["ru","Русский"],["en","English"]].map(([k,t])=>li(t,"",{f:`setLang('${k}')`,v:LANG===k?"✓":""})).join(""));}
 function setLang(k){closeDlg();if(k===LANG)return;LANG=k;try{localStorage.setItem("modemLang",k);}catch(e){}DAY=DAYS[LANG]||DAYS.az;MON=MONS[LANG]||MONS.az;paint();drawBar();if($("shade").classList.contains("on"))drawShade();applyLang();}
 /* ---------- vəziyyət ---------- */
-const S={contacts:[],sms:null,calls:[],sent:[],read:new Set(),ui:{dark:false,mute:false,wall:0,calls_seen:0},snap:null,on:false,note:"",rev:0,seq:-1,sms_id:-1,call:{state:"idle"},radio:null,bot:null,voice:null,fwd:null,stk:null,comp:undefined,evId:-1,warn:"",conErr:""};
+const S={contacts:[],sms:null,calls:[],sent:[],read:new Set(),ui:{dark:false,mute:false,wall:0,calls_seen:0},snap:null,on:false,note:"",rev:0,seq:-1,sms_id:-1,call:{state:"idle"},radio:null,bot:null,voice:null,fwd:null,stk:null,net:null,comp:undefined,evId:-1,warn:"",conErr:""};
 const hidden=new Set();
 function threads(){const m=new Map();for(const s of S.sms||[]){const k=nk(s.sender);m.has(k)||m.set(k,{k,number:s.sender,items:[]});m.get(k).items.push({...s,in:1});}
  for(const s of S.sent){const k=nk(s.number);m.has(k)||m.set(k,{k,number:s.number,items:[]});m.get(k).items.push(s);}
@@ -259,9 +259,10 @@ function notes(){const l=[];if(S.on&&S.snap?.sim_hint)l.push(["w","sim","#e0862c
 const nt=x=>`<button class="nt" onclick="${E(x[6])};closeShade();$('hup').classList.remove('on')"><div class="sm" style="background:${x[2]}">${I(x[1])}</div><div style="flex:1;min-width:0"><b>${E(x[3])}</b><p>${E(x[4])}</p></div><em>${E(x[5])}</em></button>`;
 function drawShade(){const d=new Date(),l=notes(),q=(on,i,t,f)=>`<button class="${on?"on":""}" aria-pressed="${!!on}" onclick="${f}"><i>${I(i)}</i>${t}</button>`;
  $("shade").innerHTML=`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:32px;font-weight:300">${hm(d)}</span><span>${DAY[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}</span></div>
- <div class="qs">${q(S.on,"signal",E(S.radio?.mode==="3g"?"Yalnız 3G":S.radio?.mode==="2g"?"Yalnız 2G":"Şəbəkə"),"modeSheet()")}${q(S.ui.mute,"bell","Səssiz","setUi({mute:!S.ui.mute}).then(drawShade)")}${q(S.ui.dark,"moon","Qaranlıq","setUi({dark:!S.ui.dark});drawShade()")}${q(S.bot?.on&&S.bot.notify,"bot","Telegram","botToggle()")}</div>
+ <div class="qs">${q(S.net?.active,"globe","Mobil data","dataToggle()")}${q(S.ui.mute,"bell","Səssiz","setUi({mute:!S.ui.mute}).then(drawShade)")}${q(S.ui.dark,"moon","Qaranlıq","setUi({dark:!S.ui.dark});drawShade()")}${q(S.bot?.on&&S.bot.notify,"bot","Telegram","botToggle()")}</div>
  ${l.map(nt).join("")||`<div style="text-align:center;opacity:.7;padding:20px">Bildiriş yoxdur</div>`}${l.length?`<div style="text-align:center;padding:8px"><button onclick="notes().forEach(x=>hidden.add(x[0]));drawShade()">Hamısını təmizlə</button></div>`:""}`;}
-function shade(){if($("shade").classList.contains("on"))return closeShade();drawShade();$("shade").classList.add("on");$("phone").classList.add("onwall");req("/api/bot").then(b=>{S.bot=b;drawShade();}).catch(()=>{});}
+function shade(){if($("shade").classList.contains("on"))return closeShade();drawShade();$("shade").classList.add("on");$("phone").classList.add("onwall");req("/api/bot").then(b=>{S.bot=b;drawShade();}).catch(()=>{});req("/api/net").then(n=>{S.net=n;if($("shade").classList.contains("on"))drawShade();}).catch(()=>{});}
+async function dataToggle(){const n=S.net;const name=(n&&n.connections&&n.connections[0])||"";if(!name){toast("Əvvəl İnternet bağlantısı qurun");closeShade();openApp("inet");return;}const on=!!(n&&n.active);toast(on?"Kəsilir...":"Qoşulur...");const r=await tr(()=>req("/api/net/"+(on?"disconnect":"connect"),{name}));if(typeof r==="string"&&r)toast(r);S.net=await req("/api/net").catch(()=>S.net);drawShade();}
 function closeShade(){$("shade").classList.remove("on");$("phone").classList.toggle("onwall",!cur()||$("rec").classList.contains("on"));}
 $("shade").onclick=e=>{if(e.target===$("shade"))closeShade();};
 async function botToggle(){if(!S.bot?.on){toast("Əvvəl Bot tətbiqində botu qoşun");return;}S.bot=await tr(()=>req("/api/bot/options",{notify:!S.bot.notify,mask:S.bot.mask}))||S.bot;drawShade();}
