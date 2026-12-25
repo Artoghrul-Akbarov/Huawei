@@ -180,7 +180,7 @@ const TRN=[
 ["Telefon","Telefon","Телефон","Phone"],["Mesajlar","Mesajlar","Сообщения","Messages"],["Kontaktlar","Kişiler","Контакты","Contacts"],["Ayarlar","Ayarlar","Настройки","Settings"],
 ["Balans","Bakiye","Баланс","Balance"],["İnternet","İnternet","Интернет","Internet"],["Şəbəkə","Şebeke","Сеть","Network"],["SIM menyu","SIM menü","SIM меню","SIM menu"],
 ["Bot","Bot","Бот","Bot"],["Konsol","Konsol","Консоль","Console"],["Cihaz","Cihaz","Устройство","Device"],
-["Təqvim","Takvim","Календарь","Calendar"],["Bu aya qayıt","Bu aya dön","К текущему месяцу","Back to this month"],["Əvvəlki ay","Önceki ay","Предыдущий месяц","Previous month"],["Növbəti ay","Sonraki ay","Следующий месяц","Next month"],
+["Təqvim","Takvim","Календарь","Calendar"],["Giriş sorğusu gözləyir","Giriş isteği bekliyor","Ожидает запрос на вход","Login request waiting"],["SIM menyunu açmaq üçün toxunun, sonra bəndi özünüz seçin","SIM menüyü açmak için dokunun, sonra öğeyi kendiniz seçin","Нажмите, чтобы открыть SIM-меню, затем выберите пункт сами","Tap to open the SIM menu, then pick an item yourself"],["Bu aya qayıt","Bu aya dön","К текущему месяцу","Back to this month"],["Əvvəlki ay","Önceki ay","Предыдущий месяц","Previous month"],["Növbəti ay","Sonraki ay","Следующий месяц","Next month"],
 ["Bildirişlər","Bildirimler","Уведомления","Notifications"],["Geri","Geri","Назад","Back"],["Ana ekran","Ana ekran","Главный экран","Home"],["Son tətbiqlər","Son uygulamalar","Недавние приложения","Recent apps"],
 ["Modem axtarılır...","Modem aranıyor...","Поиск модема...","Searching for modem..."],["Modem yoxdur","Modem yok","Нет модема","No modem"],["SIM yoxdur","SIM yok","Нет SIM","No SIM"],
 ["Modem qoşulmayıb","Modem bağlı değil","Модем не подключён","Modem not connected"],["Modemi USB-yə taxın, özü tapılacaq.","Modemi USB'ye takın, kendisi bulunacak.","Вставьте модем в USB, он найдётся сам.","Plug the modem into USB, it will be found automatically."],
@@ -240,7 +240,7 @@ function applyLang(){if(MO){MO.disconnect();MO=null;}if(LANG==="az")return;
 function langSheet(){closeShade();dlg("Dil","",[["Bağla"]],[["az","Azərbaycan"],["tr","Türkçe"],["ru","Русский"],["en","English"]].map(([k,t])=>li(t,"",{f:`setLang('${k}')`,v:LANG===k?"✓":""})).join(""));}
 function setLang(k){closeDlg();if(k===LANG)return;LANG=k;try{localStorage.setItem("modemLang",k);}catch(e){}DAY=DAYS[LANG]||DAYS.az;MON=MONS[LANG]||MONS.az;paint();drawBar();if($("shade").classList.contains("on"))drawShade();applyLang();}
 /* ---------- vəziyyət ---------- */
-const S={contacts:[],sms:null,calls:[],sent:[],read:new Set(),ui:{dark:false,mute:false,wall:0,calls_seen:0},snap:null,on:false,note:"",rev:0,seq:-1,sms_id:-1,call:{state:"idle"},radio:null,bot:null,voice:null,fwd:null,stk:null,net:null,comp:undefined,evId:-1,warn:"",conErr:""};
+const S={contacts:[],sms:null,calls:[],sent:[],read:new Set(),ui:{dark:false,mute:false,wall:0,calls_seen:0},snap:null,on:false,note:"",rev:0,seq:-1,sms_id:-1,call:{state:"idle"},radio:null,bot:null,voice:null,fwd:null,stk:null,net:null,loginSeq:0,loginUntil:0,comp:undefined,evId:-1,warn:"",conErr:""};
 const hidden=new Set();
 function threads(){const m=new Map();for(const s of S.sms||[]){const k=nk(s.sender);m.has(k)||m.set(k,{k,number:s.sender,items:[]});m.get(k).items.push({...s,in:1});}
  for(const s of S.sent){const k=nk(s.number);m.has(k)||m.set(k,{k,number:s.number,items:[]});m.get(k).items.push(s);}
@@ -269,7 +269,8 @@ setInterval(drawBar,1000);
 function theme(){$("phone").classList.toggle("dark",S.ui.dark);$("wall").className="w"+S.ui.wall;}
 const setUi=async d=>{Object.assign(S.ui,d);theme();drawBar();await tr(()=>req("/api/phone/ui",d));};
 /* ---------- bildirişlər ---------- */
-function notes(){const l=[];if(S.on&&S.snap?.sim_hint)l.push(["w","sim","#e0862c",S.snap.sim,S.snap.sim_hint,"","openApp('about')"]);if(!S.on)l.push(["m","usb","#7b818c","Modem qoşulmayıb",S.note||"Modemi USB-yə taxın, özü tapılacaq.","","openApp('settings')"]);
+const loginNote=()=>["login","sim","#dc3563","Giriş sorğusu gözləyir","SIM menyunu açmaq üçün toxunun, sonra bəndi özünüz seçin","","S.loginUntil=0;openApp('stk')"];
+function notes(){const l=[];if(Date.now()<S.loginUntil)l.push(loginNote());if(S.on&&S.snap?.sim_hint)l.push(["w","sim","#e0862c",S.snap.sim,S.snap.sim_hint,"","openApp('about')"]);if(!S.on)l.push(["m","usb","#7b818c","Modem qoşulmayıb",S.note||"Modemi USB-yə taxın, özü tapılacaq.","","openApp('settings')"]);
  if(S.warn)l.push(["f","msg","#e0862c","SMS yaddaşı",S.warn,"","openApp('msg')"]);const mc=S.calls.filter(c=>c.missed&&c.ts>S.ui.calls_seen);if(mc.length){const c=mc[mc.length-1];l.push(["c"+c.id,"phone","#f0443c",mc.length>1?mc.length+" buraxılmış zəng":"Buraxılmış zəng",nameOf(c.number),when(c.ts),"openApp('phone')"]);}
  threads().filter(t=>t.un).forEach(t=>l.push(["t"+t.last.id,"msg","#0a7cff",nameOf(t.number),t.last.text,when(t.last.ts),`openThread(${JSON.stringify(t.k)})`]));return l.filter(x=>!hidden.has(x[0]));}
 const nt=x=>`<button class="nt" onclick="${E(x[6])};closeShade();$('hup').classList.remove('on')"><div class="sm" style="background:${x[2]}">${I(x[1])}</div><div style="flex:1;min-width:0"><b>${E(x[3])}</b><p>${E(x[4])}</p></div><em>${E(x[5])}</em></button>`;
@@ -282,7 +283,7 @@ async function dataToggle(){const n=S.net;const name=(n&&n.connections&&n.connec
 function closeShade(){$("shade").classList.remove("on");$("phone").classList.toggle("onwall",!cur()||$("rec").classList.contains("on"));}
 $("shade").onclick=e=>{if(e.target===$("shade"))closeShade();};
 async function botToggle(){if(!S.bot?.on){toast("Əvvəl Bot tətbiqində botu qoşun");return;}S.bot=await tr(()=>req("/api/bot/options",{notify:!S.bot.notify,mask:S.bot.mask}))||S.bot;drawShade();}
-let hupT;function headsUp(x){$("hup").innerHTML=nt(x);$("hup").classList.add("on");clearTimeout(hupT);hupT=setTimeout(()=>$("hup").classList.remove("on"),6000);if(!S.ui.mute)beep([[880,.09],[1175,.14]]);}
+let hupT;function headsUp(x,ms){$("hup").innerHTML=nt(x);$("hup").classList.add("on");clearTimeout(hupT);hupT=setTimeout(()=>$("hup").classList.remove("on"),ms||6000);if(!S.ui.mute)beep([[880,.09],[1175,.14]]);}
 /* ---------- səslər ---------- */
 let AC;const ac=()=>{AC??=new AudioContext();if(AC.state==="suspended")AC.resume().catch(()=>{});return AC;};
 function beep(seq,g=.06,at=0){try{const a=ac();let t=a.currentTime+at;for(const [f,d] of seq){for(const q of[].concat(f)){const o=a.createOscillator(),v=a.createGain();o.frequency.value=q;v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(v).connect(a.destination);o.start(t);o.stop(t+d);}t+=d;}}catch(e){}}
@@ -430,6 +431,8 @@ async function poll(){try{const d=await req("/api/link");S.note=d.note||"";if(d.
  if(S.on&&d.sms_id!==S.sms_id&&d.sms_id>0){S.sms_id=d.sms_id;loadSms();}
  const w=d.events.filter(e=>e.kind==="warn").pop();S.warn=w&&(S.sms||[]).length>5?w.text:"";
  if((d.call||d.live)&&S.call.state==="idle"&&!dialing)callPoll();if(d.stk&&!stkBusy&&(!S.stk||S.stk.kind==="end"||S.stk.err)&&S.call.state==="idle"){stkRun("next");}
+ if((d.stk_login||0)!==S.loginSeq){const up=d.stk_login>S.loginSeq;S.loginSeq=d.stk_login||0;if(up&&cur()?.[0]!=="stk"){const fresh=Date.now()>=S.loginUntil;S.loginUntil=Date.now()+120000;if(fresh)headsUp(loginNote(),120000);}}
+ if(cur()?.[0]==="stk"&&S.loginUntil){S.loginUntil=0;$("hup").classList.remove("on");}
  if(!d.stk&&!stkDlg&&!stkBusy&&cur()?.[0]!=="stk"&&S.stk&&S.stk.kind!=="input"){S.stk=null;stkDismiss="";}
  if($("shade").classList.contains("on"))drawShade();if(!cur())drawHome();}catch(e){S.on=false;S.note=e.message;S.seq=-1;drawBar();if(!cur())drawHome();}setTimeout(poll,1500);}
 let cp=false;async function callPoll(){if(cp||dialing)return;cp=true;const c=await req("/api/call").catch(()=>null);if(c&&!dialing)setCall(c);cp=false;}

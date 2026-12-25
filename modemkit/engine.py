@@ -22,6 +22,7 @@ class ATModem:
         self.lock = threading.RLock()
         self.cusd: list[str] = []      # başqa əmrin arasında gələn USSD cavabları
         self.stin: list[str] = []      # SIM menyusu bildirişləri
+        self.login_seq = 0             # ^STIN: 5 (giriş siqnalı) sayğacı, yalnız bildiriş üçün
         self.sms_flag = False          # +CMTI: yeni SMS gəlib
         self.stk, self.stk_on = None, False
         self.ussd_more = False         # USSD menyusu cavab gözləyir
@@ -31,6 +32,7 @@ class ATModem:
         """Modemin özündən gələn bildirişləri itirmə."""
         self.cusd = (self.cusd + CUSD_LINE.findall(text))[-20:]
         self.stin = (self.stin + re.findall(r"\^STIN:[^\n]*", text))[-20:]
+        self.login_seq += len(re.findall(r"\^STIN:\s*5\b", text))
         self.sms_flag = self.sms_flag or "+CMTI:" in text
         hits = re.findall(r"[+^](?:STIN|STRIL|STGI|STGR|STSF|CMTI|CDS|CMT)\b[^\n]*", text)
         if hits:

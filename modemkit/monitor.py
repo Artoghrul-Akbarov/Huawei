@@ -51,7 +51,7 @@ class Monitor:
     def state(self) -> dict:
         m = getattr(self.mgr.modem, "m", None)
         return {"call": self.call, "events": self.events[-30:], "event_id": self.count, "sms_id": self.box_id,
-                "stk": _stk_pending(m)}
+                "stk": _stk_pending(m), "stk_login": getattr(m, "login_seq", 0)}
 
     def _save(self):
         self.saved = time.time()
