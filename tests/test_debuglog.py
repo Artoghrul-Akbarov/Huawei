@@ -29,3 +29,7 @@ def test_stk_lines_stay_readable():
 def test_sms_body_that_looks_like_a_reply_is_hidden():
     for line in ("> " + u("gizli"), "OK, sabah gorusek", "+5 AZN qaldi", "RING me later"):
         assert d.mask_rx(line).startswith("<gizlədildi"), line
+
+
+def test_ucs2_text_full_of_digits_is_not_taken_for_a_number():
+    assert "Asan Imza" in d.mask_rx(f'^STGI:0,2,"{u("Asan Imza")}"')

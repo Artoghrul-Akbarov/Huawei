@@ -43,8 +43,10 @@ def _token(t: re.Match) -> str:
 
 
 def mask_values(s: str) -> str:
-    s = re.sub(r"[0-9A-Fa-f]{7,}", _token, s)
-    return re.sub(r"\+?\d[\d \-()]{5,}\d", lambda m: "<nömrə>" if _number(m[0]) else m[0], s)
+    # bir keçid: hex sətrin içindəki rəqəmlər ayrıca "nömrə" sayılmasın
+    return re.sub(r"[0-9A-Fa-f]{7,}|\+?\d[\d \-()]{5,}\d",
+                  lambda m: _token(m) if re.fullmatch(r"[0-9A-Fa-f]+", m[0]) else
+                  ("<nömrə>" if _number(m[0]) else m[0]), s)
 
 
 def mask_tx(cmd: str) -> str:

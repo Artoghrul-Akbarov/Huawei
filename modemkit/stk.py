@@ -15,6 +15,9 @@ KINDS = {0: "menu", 1: "text", 2: "input", 3: "input", 4: "call", 6: "menu"}
 SECRET = re.compile(r"\bPIN|PİN|parol|şifrə|sifre|пароль|пин", re.I)
 
 
+NOTHING = "SIM-dən davamı gəlmədi"
+
+
 def alpha(h: str) -> str:
     """SIM mətni: 80/81/82 ilə başlayan UCS2, qalanı GSM."""
     try:
@@ -75,7 +78,7 @@ def _wait(m, timeout: float) -> dict:
             if kind in KINDS and (s := _get(m, kind, idx)):
                 m.stk = s
                 return s
-    return {"kind": "end", "title": "SIM-dən davamı gəlmədi"}
+    return {"kind": "end", "title": NOTHING}
 
 
 def open_menu(modem) -> dict:
@@ -182,13 +185,16 @@ def answer(modem, cmd: int, idx: int, action: str, data="") -> dict:
     else:
         raise RuntimeError("SIM zəng etmək istəyir. Bu, proqramdan dəstəklənmir, ləğv edin.")
     m.stin.clear()
-    raw = m.send(f"AT^STGR={cmd},{idx},{tail}", 15)
-    m._stgr_log = (getattr(m, "_stgr_log", []) + [f"> AT^STGR={cmd},{idx},{tail}\n{raw.strip()}"])[-10:]
-    if not raw.endswith("OK"):                 # xətanı olduğu kimi göstər (diaqnostika üçün)
-        m.stk = None
-        raise RuntimeError("SIM cavabı qəbul etmədi: " + (raw.strip().replace("\n", " ")[-140:] or "ERROR"))
+    raw = m.send(f"AT^STGR={cmd},{idx},{tail}", 15)          # BİR DƏFƏ göndərilir, təkrar yoxdur
+    m._stgr_log = (getattr(m, "_stgr_log", []) + [f"> AT^STGR={cmd},{idx}\n{raw.strip()}"])[-10:]
+    busy = "CME ERROR: 14" in raw          # Asan İmza girişində gözləniləndir: sorğu bir saniyə sonra ^STIN ilə gəlir
     m.stk = None
-    return _wait(m, 25)
+    if not raw.endswith("OK") and not busy:
+        raise RuntimeError("SIM cavabı qəbul etmədi: " + (raw.strip().replace("\n", " ")[-140:] or "ERROR"))
+    nxt = _wait(m, 25)
+    if busy and nxt.get("title") == NOTHING:
+        raise RuntimeError("SIM məşğuldur, davamı gəlmədi")
+    return nxt
 
 
 def close_menu(modem) -> str:
