@@ -339,3 +339,21 @@ def test_autostart(monkeypatch):
     reg["HuaweiModem"] = "köhnə.exe"; autostart.refresh(); assert reg["HuaweiModem"] == autostart.command()
     assert not autostart.set_on(False)["autostart"] and reg == {}
     autostart.set_on(False)
+
+
+@pytest.mark.parametrize("name, current, sent", [
+    ("USB Serial Device (COM10)", "0", ["AT^PORTSEL=1"]),      # Microsoft drayveri: modem portu
+    ("FC - PC UI Interface (COM18)", "1", ["AT^PORTSEL=0"]),   # əsas kompüterə qayıdanda geri
+    ("FC - PC UI Interface (COM18)", "0", []),
+    ("USB Serial Device (COM10)", "", []),                     # modem əmri tanımır: toxunma
+])
+def test_reports_follow_the_port(monkeypatch, name, current, sent):
+    out = []
+    class M:
+        def value(self, c): return f"^PORTSEL: {current}" if current else ""
+        def ok(self, c): out.append(c); return True
+    monkeypatch.setattr(device, "ports", lambda: [{"id": "COM1", "name": name, "huawei": True}])
+    modem = device.SerialModem.__new__(device.SerialModem)
+    modem.port, modem.m = "COM1", M()
+    modem._route_reports()
+    assert out == sent

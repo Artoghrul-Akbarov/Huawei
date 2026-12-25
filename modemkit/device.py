@@ -61,10 +61,23 @@ class SerialModem:
                 raise RuntimeError(f"{port} cavab vermir. 'PC UI' adlı portu seçin.")
             self.m.send("ATE0")
             self.m.send("AT+COPS=3,0")    # operator adı mətnlə gəlsin
+            self._route_reports()
             self._enable_stk()            # Asan İmza kimi proaktiv SIM sorğuları porta gəlsin
         except Exception:
             self.m.close()
             raise
+
+    def _route_reports(self) -> None:
+        """Modemin öz bildirişləri (^STIN və s.) yalnız bir porta gedir: ^PORTSEL 0 = PC UI, 1 = modem portu.
+        İstifadə etdiyimiz porta yönəlt. Windows-un öz drayveri ilə yalnız modem portu açılır."""
+        try:
+            name = next((p["name"] for p in ports() if p["id"] == self.port and p["huawei"]), None)
+            now = re.search(r"\^PORTSEL:\s*([01])", self.m.value("AT^PORTSEL?"))
+            want = name and ("0" if "PC UI" in name else "1")
+            if want and now and now[1] != want:
+                self.m.ok(f"AT^PORTSEL={want}")
+        except Exception:
+            pass
 
     def _enable_stk(self) -> None:
         """SIM Toolkit-i aç ki, SIM-in öz-özünə göndərdiyi sorğular (məs. Asan İmza)
