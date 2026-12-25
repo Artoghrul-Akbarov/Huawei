@@ -240,7 +240,7 @@ function applyLang(){if(MO){MO.disconnect();MO=null;}if(LANG==="az")return;
 function langSheet(){closeShade();dlg("Dil","",[["Bağla"]],[["az","Azərbaycan"],["tr","Türkçe"],["ru","Русский"],["en","English"]].map(([k,t])=>li(t,"",{f:`setLang('${k}')`,v:LANG===k?"✓":""})).join(""));}
 function setLang(k){closeDlg();if(k===LANG)return;LANG=k;try{localStorage.setItem("modemLang",k);}catch(e){}DAY=DAYS[LANG]||DAYS.az;MON=MONS[LANG]||MONS.az;paint();drawBar();if($("shade").classList.contains("on"))drawShade();applyLang();}
 /* ---------- vəziyyət ---------- */
-const S={contacts:[],sms:null,calls:[],sent:[],read:new Set(),ui:{dark:false,mute:false,wall:0,calls_seen:0},snap:null,on:false,note:"",rev:0,seq:-1,sms_id:-1,call:{state:"idle"},radio:null,bot:null,voice:null,fwd:null,stk:null,net:null,dbg:false,loginSeq:0,loginUntil:0,autoSeq:0,comp:undefined,evId:-1,warn:"",conErr:""};
+const S={contacts:[],sms:null,calls:[],sent:[],read:new Set(),ui:{dark:false,mute:false,wall:0,calls_seen:0},snap:null,on:false,note:"",rev:0,seq:-1,sms_id:-1,call:{state:"idle"},radio:null,bot:null,voice:null,fwd:null,stk:null,net:null,dbg:false,autoSeq:0,comp:undefined,evId:-1,warn:"",conErr:""};
 const hidden=new Set();
 function threads(){const m=new Map();for(const s of S.sms||[]){const k=nk(s.sender);m.has(k)||m.set(k,{k,number:s.sender,items:[]});m.get(k).items.push({...s,in:1});}
  for(const s of S.sent){const k=nk(s.number);m.has(k)||m.set(k,{k,number:s.number,items:[]});m.get(k).items.push(s);}
@@ -269,8 +269,8 @@ setInterval(drawBar,1000);
 function theme(){$("phone").classList.toggle("dark",S.ui.dark);$("wall").className="w"+S.ui.wall;}
 const setUi=async d=>{Object.assign(S.ui,d);theme();drawBar();await tr(()=>req("/api/phone/ui",d));};
 /* ---------- bildirişlər ---------- */
-const loginNote=()=>["login","sim","#dc3563","Giriş sorğusu gözləyir","SIM menyunu açmaq üçün toxunun, sonra bəndi özünüz seçin","","S.loginUntil=0;openApp('stk')"];
-function notes(){const l=[];if(Date.now()<S.loginUntil)l.push(loginNote());if(S.on&&S.snap?.sim_hint)l.push(["w","sim","#e0862c",S.snap.sim,S.snap.sim_hint,"","openApp('about')"]);if(!S.on)l.push(["m","usb","#7b818c","Modem qoşulmayıb",S.note||"Modemi USB-yə taxın, özü tapılacaq.","","openApp('settings')"]);
+const loginNote=()=>["login","sim","#dc3563","Giriş sorğusu gözləyir","SIM menyunu açmaq üçün toxunun, sonra bəndi özünüz seçin","","openApp('stk')"];
+function notes(){const l=[];if(S.on&&S.snap?.sim_hint)l.push(["w","sim","#e0862c",S.snap.sim,S.snap.sim_hint,"","openApp('about')"]);if(!S.on)l.push(["m","usb","#7b818c","Modem qoşulmayıb",S.note||"Modemi USB-yə taxın, özü tapılacaq.","","openApp('settings')"]);
  if(S.warn)l.push(["f","msg","#e0862c","SMS yaddaşı",S.warn,"","openApp('msg')"]);const mc=S.calls.filter(c=>c.missed&&c.ts>S.ui.calls_seen);if(mc.length){const c=mc[mc.length-1];l.push(["c"+c.id,"phone","#f0443c",mc.length>1?mc.length+" buraxılmış zəng":"Buraxılmış zəng",nameOf(c.number),when(c.ts),"openApp('phone')"]);}
  threads().filter(t=>t.un).forEach(t=>l.push(["t"+t.last.id,"msg","#0a7cff",nameOf(t.number),t.last.text,when(t.last.ts),`openThread(${JSON.stringify(t.k)})`]));return l.filter(x=>!hidden.has(x[0]));}
 const nt=x=>`<button class="nt" onclick="${E(x[6])};closeShade();$('hup').classList.remove('on')"><div class="sm" style="background:${x[2]}">${I(x[1])}</div><div style="flex:1;min-width:0"><b>${E(x[3])}</b><p>${E(x[4])}</p></div><em>${E(x[5])}</em></button>`;
@@ -411,7 +411,7 @@ function unlockDlg(){dlg("Kilidi aç","Operatordan aldığınız kodu yazın. H�
 async function atRun(){const o=$("ao");o.textContent="...";try{o.textContent=await req("/api/at",{cmd:$("ac").value});}catch(e){o.textContent=e.message;}}
 async function stkDiag(){const o=$("sd");o.textContent="SIM sıfırlanır, passiv dinlənilir (~50 san)... Asan İmza girişini İNDİ başlat.";try{const d=await req("/api/stk/diag",{});const probe=(d.probe&&d.probe.length)?d.probe.join("\n"):"(sorğu tutulmadı)";const stgr=(d.stgr&&d.stgr.length)?d.stgr.join("\n\n"):"(menyu seçimi edilməyib)";const log=(d.log&&d.log.length)?d.log.join("\n"):"(STK sətri gəlmədi)";o.textContent=`STSF: ${d.stsf}\nCURC: ${d.curc}\ngələn tiplər: ${(d.seen||[]).join(" | ")||"-"}\n\nSorğunun məzmunu (STGI):\n${probe}\n\nMenyu seçiminin cavabı (STGR):\n${stgr}\n\nSIM jurnalı:\n${log}`;}catch(e){o.textContent=e.message;}}
 let stkBusy=false,stkDlg=false,stkDismiss="";const STKACT=["menu","text","input","call"];const stkSig=s=>s?`${s.cmd}:${s.idx}:${s.kind}`:"";
-async function stkRun(p,b){if(stkBusy)return;stkBusy=true;S.stk=null;redraw("stk");try{S.stk=await req("/api/stk/"+p,b||{});}catch(e){S.stk={err:e.message};}stkBusy=false;if(p==="answer"&&b.action==="cancel"&&!S.stk.err)return stkHome();if(p==="next"&&S.stk?.kind==="end"&&cur()?.[0]!=="stk")S.stk=null;if(p==="surface"){if(S.stk&&(S.stk.kind==="end"||S.stk.err))S.stk=null;else if(S.stk&&["text","input"].includes(S.stk.kind)){S.loginUntil=0;$("hup").classList.remove("on");}if(!S.stk&&cur()?.[0]==="stk")return stkRun("open");}redraw("stk");stkReflect();}
+async function stkRun(p,b){if(stkBusy)return;stkBusy=true;S.stk=null;redraw("stk");try{S.stk=await req("/api/stk/"+p,b||{});}catch(e){S.stk={err:e.message};}stkBusy=false;if(p==="answer"&&b.action==="cancel"&&!S.stk.err)return stkHome();if(p==="next"&&S.stk?.kind==="end"&&cur()?.[0]!=="stk")S.stk=null;if(p==="surface"){if(S.stk&&(S.stk.err||(S.stk.kind==="end"&&S.stk.title)))headsUp(loginNote(),20000);if(S.stk&&(S.stk.kind==="end"||S.stk.err))S.stk=null;if(!S.stk&&cur()?.[0]==="stk")return stkRun("open");}redraw("stk");stkReflect();}
 const stkAns=(a,d)=>stkRun("answer",{cmd:S.stk.cmd,idx:S.stk.idx,action:a,data:d===undefined?"":d});
 function stkPin(){const v=($("si").value||"").trim();if(!v)return;stkAns("ok",v);}
 function stkReflect(){const s=S.stk;if(s&&!s.err&&STKACT.includes(s.kind)&&stkSig(s)!==stkDismiss){if(cur()?.[0]!=="stk"||s.kind!=="menu")stkPopup();}else if(stkDlg){stkDlg=false;closeDlg();}}
@@ -437,8 +437,6 @@ async function poll(){try{const d=await req("/api/link");S.note=d.note||"";if(d.
  if(d.stk_req&&!stkBusy&&S.stk?.kind==="menu"&&S.call.state==="idle"){stkDismiss="";stkRun("next");}
  else if(d.stk_login&&d.stk_login!==S.autoSeq&&!stkBusy&&!stkDlg&&S.stk?.kind!=="input"&&S.call.state==="idle"){S.autoSeq=d.stk_login;stkDismiss="";stkRun("surface");}
  else if(d.stk&&!stkBusy&&(!S.stk||S.stk.kind==="end"||S.stk.err)&&S.call.state==="idle"){stkRun("next");}
- if((d.stk_login||0)!==S.loginSeq){const up=d.stk_login>S.loginSeq;S.loginSeq=d.stk_login||0;if(up&&cur()?.[0]!=="stk"){const fresh=Date.now()>=S.loginUntil;S.loginUntil=Date.now()+120000;if(fresh)headsUp(loginNote(),120000);}}
- if(cur()?.[0]==="stk"&&S.loginUntil){S.loginUntil=0;$("hup").classList.remove("on");}
  if(!d.stk&&!stkDlg&&!stkBusy&&cur()?.[0]!=="stk"&&S.stk&&S.stk.kind!=="input"){S.stk=null;stkDismiss="";}
  if($("shade").classList.contains("on"))drawShade();if(!cur())drawHome();}catch(e){S.on=false;S.note=e.message;S.seq=-1;drawBar();if(!cur())drawHome();}setTimeout(poll,1500);}
 let cp=false;async function callPoll(){if(cp||dialing)return;cp=true;const c=await req("/api/call").catch(()=>null);if(c&&!dialing)setCall(c);cp=false;}
