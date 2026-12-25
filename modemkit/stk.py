@@ -108,6 +108,15 @@ def pending(modem) -> dict:
     return _wait(_at(modem), 3)
 
 
+def _meaty(raw: str) -> bool:
+    """STGI cavabında həqiqi məzmun (mətn/parametr) varmı — boş `^STGI:,,,` və ya ERROR deyil."""
+    s = raw.strip()
+    if "ERROR" in s:
+        return False
+    b = re.sub(r"\^STGI:\s*", "", s).replace("OK", "").strip(" ,\n")
+    return bool(re.search(r"[0-9A-Za-z]", b))
+
+
 def diag(modem) -> dict:
     """Diaqnostika: STK-nı aç, ~15 saniyə gözlə; SIM-dən ^STIN gələndə onun MƏZMUNUNU
     ^STGI ilə OXU (yalnız oxu — heç nə cavab göndərmir, PIN cəhdi xərclənmir) və göstər.
@@ -119,22 +128,28 @@ def diag(modem) -> dict:
     if r and r[1] == "0":
         if not (m.ok("AT^STSF=1,0") or m.ok("AT^STSF=1")):
             m.ok("AT^STSF=1,1")
-    seen, probe = [], []
-    end = time.monotonic() + 15
-    while time.monotonic() < end and not probe:
+    seen, probe, done, hit = [], [], set(), False
+    end = time.monotonic() + 16
+    while time.monotonic() < end and not hit:
         m.capture(m.read_until(re.compile(r"\^STIN:[^\n]*\n"), 2))
         if not m.stin:
             m.send("AT")                      # portu boşalt
+        fresh = False
         while m.stin:
             rr = STIN.search(m.stin.pop(0))
-            if not rr:
-                continue
-            t, idx = int(rr[1]), int(rr[2] or 0)
-            seen.append(t)
-            if t == 99:
-                continue
-            for cmd in (f"AT^STGI={t}", f"AT^STGI={t},{idx}"):   # yalnız oxu
-                probe.append(f"> {cmd}\n{m.send(cmd, 8).strip()}")
+            if rr:
+                seen.append(int(rr[1]))
+                fresh = True
+        if fresh:                             # hər ^STIN gələndə məzmunu axtar (yalnız oxu)
+            for t in (0, 1, 2, 3):            # menyu / mətn / inkey / giriş
+                raw = m.send(f"AT^STGI={t},0", 8).strip()
+                body = re.sub(r"\s+", " ", raw)
+                if f"{t}:{body}" in done:
+                    continue
+                done.add(f"{t}:{body}")
+                probe.append(f"> AT^STGI={t},0\n{raw}")
+                if t in (1, 3) and _meaty(raw):   # mətn/giriş məzmunu tapıldı
+                    hit = True
     return {"stsf": stsf.strip() or "-", "curc": m.value("AT^CURC?").strip() or "-",
             "seen": seen, "probe": probe, "stin": list(m.stin),
             "log": list(m.stk_log)}
