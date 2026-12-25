@@ -126,7 +126,7 @@ const I=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
 const APPS={phone:["Telefon","phone","linear-gradient(160deg,#3ddc84,#0fa958)"],msg:["Mesajlar","msg","linear-gradient(160deg,#4db5ff,#0a6cf0)"],contacts:["Kontaktlar","person","linear-gradient(160deg,#ffb54a,#f2791b)"],settings:["Ayarlar","gear","linear-gradient(160deg,#9aa4b5,#5b6475)"],
 balance:["Balans","wallet","linear-gradient(160deg,#a58bff,#6440e0)"],inet:["İnternet","globe","linear-gradient(160deg,#4fd8e8,#0a8fb8)"],net:["Şəbəkə","signal","linear-gradient(160deg,#5fd6a2,#148a68)"],stk:["SIM menyu","sim","linear-gradient(160deg,#ff8aa5,#dc3563)"],
 bot:["Bot","bot","linear-gradient(160deg,#6fb3ff,#3a55d9)"],at:["Konsol","term","linear-gradient(160deg,#4b5263,#1d2129)"],about:["Cihaz","info","linear-gradient(160deg,#ff9d6b,#d9482b)"]};
-const GRID=["balance","inet","net","about","stk","bot","at"],DOCK=["phone","msg","contacts","settings"];
+const GRID=["inet","net","about","stk","bot","at"],DOCK=["phone","msg","contacts","settings"];
 /* ---------- köməkçilər ---------- */
 async function req(p,b){let r;try{r=await fetch(p,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});}catch(e){throw new Error("Proqramla əlaqə yoxdur");}
  const j=await r.json();if(!j.ok)throw new Error(j.error||"Xəta baş verdi");return j.data;}
